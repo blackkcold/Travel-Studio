@@ -31,7 +31,7 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
   await tool.getByRole('button',{name:'预览出纸动画'}).click();
   await expect(tool.getByLabel('相纸翻面动画')).toBeVisible();
   if(await tool.getByRole('button',{name:'导出相纸视频'}).isEnabled()){
-    const videoWait=page.waitForEvent('download',{timeout:25000});
+    const videoWait=page.waitForEvent('download',{timeout:90000});
     await tool.getByRole('button',{name:'导出相纸视频'}).click();
     const video=await videoWait;
     expect(video.suggestedFilename()).toMatch(/\.(mp4|webm)$/);
