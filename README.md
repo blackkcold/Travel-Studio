@@ -2,7 +2,7 @@
 
 把照片与走过的地方，制作成可收藏、可继续编辑的旅行作品。
 
-[在线网页版（启用 Pages 后）](https://blackkcold.github.io/Travel-Studio/) · [English](README.en.md) · [下载发行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [验收记录](docs/ACCEPTANCE.md)
+[在线网页版](https://blackkcold.github.io/Travel-Studio/) · [English](README.en.md) · [下载发行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [验收记录](docs/ACCEPTANCE.md) · [开发路标](docs/ROADMAP.md) · [设计规范](docs/DESIGN_SYSTEM.md)
 
 GitHub Pages 提供免安装静态网页版（地图、编辑、导出和项目保存在当前浏览器）；**不包含本地 AI 网关**。网页版与 `127.0.0.1` 的浏览器存储互不相通，迁移请导出／导入 `.travelstudio` 项目包。
 
@@ -26,7 +26,7 @@ npm start
 | --- | --- |
 | 真实地图 | 2D 矢量地图、地形 3D、建筑拉伸、独立作品取景、按到访顺序连线 |
 | 旅行资料 | 本地 EXIF、照片／地点／到访分离、重访保留、日期与距离选择、未知信息保持未知 |
-| 地图相纸 | 真实路网／山地纹理融入照片，手动描天际线，输出 PNG 或相纸翻面视频 |
+| 地图相纸 | 本地自动分离照片前景或手动描天际线；支持 PNG 与原生横／竖构图的最高 4K60 相纸视频 |
 | 作品排版 | 6 个模板家族、12 种结构、6 套风格与各 2 套配色；自动／辅助／自由排版 |
 | 照片与编辑 | 原图保留、本地艺术处理、裁切、位置与尺寸独立锁定、显隐、撤销重做 |
 | 图片输出 | PNG／JPEG／WebP，最高 4096 像素长边；透明展示、毫米／PPI／出血印刷输出 |

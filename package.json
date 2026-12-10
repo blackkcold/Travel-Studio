@@ -1,6 +1,6 @@
 {
   "name": "travel-studio",
-  "version": "1.0.0",
+  "version": "1.1.0-rc.1",
   "description": "Local-first travel maps and art keepsakes",
   "scripts": {
     "test": "vitest run",
