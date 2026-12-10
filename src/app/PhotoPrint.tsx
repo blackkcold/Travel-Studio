@@ -39,6 +39,31 @@ function recordPrint(canvas:HTMLCanvasElement, photoPrint:HTMLCanvasElement, for
   });
 }
 
+async function encodePrint(canvas:HTMLCanvasElement, card:HTMLCanvasElement, signal:AbortSignal, progress:(value:number)=>void):Promise<Blob|undefined>{
+  if(typeof VideoEncoder==='undefined')return undefined;
+  const {BufferTarget,CanvasSource,Mp4OutputFormat,WebMOutputFormat,Output,canEncodeVideo}=await import('mediabunny');
+  const fps=30, bitrate=4_000_000;
+  for(const codec of ['avc','vp8'] as const){
+    signal.throwIfAborted();
+    if(!await canEncodeVideo(codec,{width:canvas.width,height:canvas.height,bitrate}))continue;
+    const target=new BufferTarget(), format=codec==='avc'?new Mp4OutputFormat({fastStart:'in-memory'}):new WebMOutputFormat();
+    const output=new Output({target,format});
+    try{
+      const source=new CanvasSource(canvas,{codec,bitrate,keyFrameInterval:1,latencyMode:'quality'});
+      output.addVideoTrack(source,{frameRate:fps});await output.start();
+      const frames=Math.round(PRINT_FILM_MS/1000*fps);
+      for(let i=0;i<frames;i++){
+        signal.throwIfAborted();
+        paintPrintFilm(canvas,card,i/fps*1000);
+        await source.add(i/fps,1/fps);
+        if(i%12===0){progress(i/frames);await new Promise(resolve=>setTimeout(resolve,0));}
+      }
+      source.close();await output.finalize();
+      if(target.buffer?.byteLength)return new Blob([target.buffer],{type:codec==='avc'?'video/mp4':'video/webm'});
+    }catch(e){await output.cancel().catch(()=>undefined);if(signal.aborted)throw e;}
+  }
+}
+
 export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>void}){
   const {storage}=useServices(),project=useProject(), photos=project.library.photos;
   const [photoId,setPhotoId]=useState(photos.at(-1)?.id??'');
@@ -129,13 +154,14 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   const fileTitle=options.title.trim()||'travel-print';
   const exportPhoto=async()=>{if(!canExport)return;try{const out=document.createElement('canvas');draw(out,2);saveBlob(await acquireFrame(out),`${fileTitle}-photo-map.png`);}catch(e){setError((e as Error).message);}};
   const exportMovie=async()=>{
-    const formats=videoTypes();if(!formats.length||!canExport||movieTask.current)return;
-    const abort=new AbortController();movieTask.current=abort;setRecording(true);setFilm(true);setStatus('正在录制 5.7 秒相纸视频，请保持标签页在前台…');
+    const formats=videoTypes();if((!formats.length&&typeof VideoEncoder==='undefined')||!canExport||movieTask.current)return;
+    const abort=new AbortController();movieTask.current=abort;setRecording(true);setFilm(true);setStatus('正在生成 9:16 相纸视频…');
     try{
       const out=filmCanvas.current??document.createElement('canvas');out.width=720;out.height=1280;
       const card=document.createElement('canvas');draw(card,1.25,true);
-      let blob:Blob|undefined,lastError:unknown;
-      for(const format of formats){
+      let blob=await encodePrint(out,card,abort.signal,value=>setStatus(`正在逐帧编码 · ${Math.round(value*100)}%`)),lastError:unknown;
+      if(!blob&&formats.length)setStatus('正在录制相纸视频，请保持标签页在前台…');
+      for(const format of blob?[]:formats){
         try{blob=await recordPrint(out,card,format,abort.signal);break;}
         catch(e){lastError=e;if(abort.signal.aborted)throw e;}
       }
@@ -169,7 +195,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
           {options.pin&&options.cone&&<Parameter label="手动拍摄方向" value={options.bearing} onChange={v=>set('bearing',v)} min={0} max={359} unit="°"/>}
           <Switch label="PNG 保留相纸白边" checked={paper} onChange={setPaper}/>
         </fieldset>
-        <div className="photo-print-actions"><Button disabled={!canExport} onClick={()=>{setMask(false);setFilm(!film);}}>{film?'回到相纸':'预览出纸动画'}</Button><Button variant="primary" disabled={!canExport} onClick={()=>void exportPhoto()}>导出 PNG</Button><Button disabled={!canExport||!videoTypes().length} onClick={()=>void exportMovie()}>导出相纸视频</Button></div>
+        <div className="photo-print-actions"><Button disabled={!canExport} onClick={()=>{setMask(false);setFilm(!film);}}>{film?'回到相纸':'预览出纸动画'}</Button><Button variant="primary" disabled={!canExport} onClick={()=>void exportPhoto()}>导出 PNG</Button><Button disabled={!canExport||(typeof VideoEncoder==='undefined'&&!videoTypes().length)} onClick={()=>void exportMovie()}>导出相纸视频</Button></div>
         {status&&<p role="status" className="help-text">{status}</p>}{error&&<p role="alert" className="photo-print-error">{error} {hasLocation&&photo&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试地图</button>}</p>}
       </section>
     </div>
