@@ -59,13 +59,15 @@ describe('前景图层',()=>{
     expect(foregroundBounds(new Uint8Array(100),10,10)).toBeUndefined();
     expect(foregroundBounds(new Uint8Array(100).fill(255),10,10)).toBeUndefined();
   });
-  it('keeps the full detected bounds, locks them to the bottom and changes their size without covering them',()=>{
-    const bounds={left:.1,top:.2,right:.92,bottom:.94};
+  it('keeps a full-bleed foreground, preserves photo aspect ratio and shifts only vertically',()=>{
+    const bounds={left:.1,top:.2,right:.92,bottom:.94,base:.64};
     const a=foregroundPlacement(3000,2000,1112,753,.54,bounds),b=foregroundPlacement(3000,2000,1112,753,.39,bounds);
-    expect(a.y+a.height*bounds.bottom).toBeCloseTo(753);
-    expect(a.x+a.width*bounds.left).toBeGreaterThanOrEqual(0);
-    expect(a.x+a.width*bounds.right).toBeLessThanOrEqual(1112);
-    expect(a.height*(bounds.bottom-bounds.top)).toBeCloseTo(753*.54);
-    expect(b.y+b.height*bounds.top).toBeGreaterThan(a.y+a.height*bounds.top);
+    for(const p of [a,b]){
+      expect(p.x).toBe(0);expect(p.width).toBe(1112);
+      expect(p.width/p.height).toBeCloseTo(1.5);
+      expect(p.y+p.height).toBeGreaterThanOrEqual(753);
+      expect(p.y+p.height*bounds.base).toBeLessThan(753);
+    }
+    expect(b.y).toBeGreaterThan(a.y);
   });
 });

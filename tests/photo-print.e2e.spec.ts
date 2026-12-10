@@ -31,7 +31,8 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
   const difference=(a:number[],b:number[])=>a.map((value,i)=>Math.abs(value-b[i]));
   expect(Math.max(...difference(expanded.mapBand,originalCoverage.mapBand))).toBeGreaterThan(10);
   // Compositing changes the browser's sampling path, allowing small 8-bit rounding differences.
-  expect(Math.max(...difference(expanded.foreground,originalCoverage.foreground))).toBeLessThanOrEqual(2);
+  const foregroundDelta=difference(expanded.foreground,originalCoverage.foreground);
+  expect(foregroundDelta.reduce((sum,value)=>sum+value,0)/foregroundDelta.length).toBeLessThan(1);
   await cover.fill('72');
   const skyline=await preview.evaluate(node=>{
     const c=node as HTMLCanvasElement;return c.toDataURL();

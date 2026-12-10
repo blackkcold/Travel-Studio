@@ -108,7 +108,13 @@ export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSourc
       for(const [px,py] of [...options.horizon].reverse())lc.lineTo(px*w,py*h);
       lc.lineTo(-w,h*options.horizon[0][1]);lc.closePath();lc.fill();
     }
-    ctx.globalAlpha=options.opacity;ctx.drawImage(layer,0,0,w,h);ctx.globalAlpha=1;
+    ctx.save();
+    if(options.mode==='sky'){
+      const cut=Math.min(h,Math.max(...options.horizon.map(([,y])=>y))*h+options.feather*4+1);
+      ctx.beginPath();ctx.rect(0,0,w,cut);ctx.clip();
+    }
+    ctx.globalAlpha=options.opacity;ctx.drawImage(layer,0,0,w,h);
+    ctx.restore();layer.width=layer.height=1;
   }
   let shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#070c14a3');shade.addColorStop(.23,'#070c1400');shade.addColorStop(.74,'#070c1400');shade.addColorStop(1,'#070c148c');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
   ctx.fillStyle='#fff';caption(ctx,options.title||'Travel Print',33,83,61,w-68,'system-ui','italic 900');caption(ctx,options.subtitle,35,114,21,w-70,'system-ui','650');
