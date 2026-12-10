@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 const key='travel-studio.guide';
 
-test('a new visitor can create, restyle and export from the temporary demo without uploading',async({page,context},info)=>{
+test('a new visitor can complete the guide and export even if the map service is down',async({page,context},info)=>{
+  await page.route('https://tiles.openfreemap.org/**',route=>route.abort());
   await page.goto('./');
   await page.getByRole('button',{name:'体验示例',exact:true}).click();
   await expect(page.getByRole('region',{name:'示例工作区'}).or(page.getByRole('complementary',{name:'示例工作区'}))).toBeVisible();
@@ -12,14 +13,11 @@ test('a new visitor can create, restyle and export from the temporary demo witho
   await page.getByRole('button',{name:'试用复古海报'}).click();
   await page.getByRole('button',{name:'打开导出',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'把这段旅程带走'});
-  await dialog.getByRole('button',{name:'生成图片'}).click();
   const verified=dialog.getByRole('img',{name:'刚刚生成的实际导出文件'});
   const withoutMap=dialog.getByRole('button',{name:'不带地图，继续导出'});
-  await expect(verified.or(withoutMap)).toBeVisible({timeout:100_000});
-  if(await withoutMap.isVisible()){
-    await withoutMap.click();
-    await dialog.getByRole('button',{name:'生成图片'}).click();
-  }
+  await expect(withoutMap).toBeVisible({timeout:60_000});
+  await withoutMap.click();
+  await dialog.getByRole('button',{name:'生成图片'}).click();
   await expect(verified).toBeVisible({timeout:60_000});
   const dl=page.waitForEvent('download');
   await dialog.getByRole('button',{name:'下载图片',exact:true}).click();
@@ -67,14 +65,20 @@ test('one-click empty workspace preserves the prior project through a demo and r
   await page.getByRole('button',{name:'新手引导',exact:true}).click();
   await page.getByRole('complementary',{name:'新手引导'}).getByRole('button',{name:'体验示例'}).click();
   await page.getByRole('button',{name:'清空示例',exact:true}).click();
-  await expect(page.locator('.journey-panel').getByText('我的私人测试地点',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'管理到访记录',exact:true}).click();
+  const visits=page.getByRole('dialog',{name:'管理到访记录'});
+  await expect(visits.getByText('我的私人测试地点',{exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'项目与作品',exact:true}).click();
   const projects=page.getByRole('dialog',{name:'旅行项目'});
   const originalId=await projects.getByTestId(/^project-/).getAttribute('data-testid');
   await projects.getByRole('button',{name:'清空工作台'}).click();
   await expect(page.getByRole('button',{name:'体验示例',exact:true})).toBeVisible();
+  await expect(page.getByText('已保存在本机',{exact:true})).toBeVisible();
+  await page.reload();
   await page.getByRole('button',{name:'项目与作品',exact:true}).click();
   const old=projects.getByTestId(originalId!);
   await old.click();
-  await expect(page.locator('.journey-panel').getByText('我的私人测试地点',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'管理到访记录',exact:true}).click();
+  await expect(visits.getByText('我的私人测试地点',{exact:true})).toBeVisible();
 });
