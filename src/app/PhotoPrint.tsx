@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState, type PointerEvent} from 'react';
 import {DEFAULT_CAMERA, type Coordinate} from '../domain';
 import {renderMapFrame,type MapFrame} from '../map';
-import {horizonWithPoint,levelPrintHorizon,revealPrintHorizon,printHorizonReveal,paintPhotoPrint,paintPrintFilm,printFilmCardScale,printGeometry,printThemes,printVideoSpec,PRINT_FILM_MS,PRINT_FILM_HOLD_MS,type PrintOptions,type PrintShape,type PrintTone,type PrintVideoFps,type PrintVideoResolution,type PrintVideoSpec} from '../composition';
+import {horizonWithPoint,levelPrintHorizon,revealPrintHorizon,printHorizonReveal,paintPhotoPrint,paintPrintFilm,printFilmCardScale,printGeometry,printThemes,printVideoSpec,photoMatte,type PhotoMatte,PRINT_FILM_MS,PRINT_FILM_HOLD_MS,type PrintOptions,type PrintShape,type PrintTone,type PrintVideoFps,type PrintVideoResolution,type PrintVideoSpec} from '../composition';
 import {Button,Field,Modal,Parameter,Select,Switch} from '../ui';
 import {saveBlob,useProject,useServices} from './context';
 import './PhotoPrint.css';
@@ -68,8 +68,39 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   const {storage}=useServices(),project=useProject(), photos=project.library.photos;
   const [photoId,setPhotoId]=useState(photos.at(-1)?.id??'');
   const [photo,setPhoto]=useState<{id:string; image:ImageBitmap}>();
-  const [options,setOptions]=useState<PrintOptions>({title:'',subtitle:'',date:'',weather:'',tone:'gold',shape:'portrait',bearing:45,zoom:12,opacity:.88,feather:10,mode:'sky',horizon:levelPrintHorizon(),pin:true,cone:true,attribution:[]});
+  const [options,setOptions]=useState<PrintOptions>({title:'',subtitle:'',date:'',weather:'',tone:'gold',shape:'portrait',bearing:45,zoom:12,opacity:.84,feather:8,mode:'foreground',foregroundHeight:.54,horizon:levelPrintHorizon(),pin:true,cone:true,attribution:[]});
   const [lat,setLat]=useState(''),[lon,setLon]=useState(''),[mask,setMask]=useState(false),[paper,setPaper]=useState(true);
+  const latN=Number(lat),lonN=Number(lon);
+  const hasLocation=!!lat.trim()&&!!lon.trim()&&Number.isFinite(latN)&&Number.isFinite(lonN)&&Math.abs(latN)<=85&&Math.abs(lonN)<=180;
+  const [matte,setMatte]=useState<{id:string;value:PhotoMatte}>();
+  const [matteStatus,setMatteStatus]=useState(''),[matteError,setMatteError]=useState(''),[matteRetry,setMatteRetry]=useState(0);
+  const worker=useRef<Worker|null>(null), requestId=useRef(0);
+  useEffect(()=>()=>{worker.current?.terminate();worker.current=null;},[]);
+  useEffect(()=>{
+    if(!photo||!hasLocation||options.mode!=='foreground'||matte?.id===photo.id)return;
+    const id=++requestId.current;
+    setMatteError('');setMatteStatus('正在准备本地抠图模型，首次需要下载约 88 MB…');
+    const failed=(message:string)=>{setMatteStatus('');setMatteError(message);};
+    let service:Worker;
+    try {service=worker.current??=new Worker(new URL('./foreground.worker.ts',import.meta.url),{type:'module'});}
+    catch {failed('此浏览器无法启动自动抠图。');return;}
+    const timer=setTimeout(()=>failed('自动抠图超时，可重试或使用手动天际线。'),210_000);
+    const receive=(event:MessageEvent<{id:number;stage?:string;error?:string;width:number;height:number;alpha:ArrayBuffer}>)=>{
+      const result=event.data;if(result.id!==id)return;
+      if(result.stage){setMatteStatus('正在本机识别建筑、山体和天空…');return;}
+      clearTimeout(timer);
+      if(result.error){failed(result.error);return;}
+      try {setMatte({id:photo.id,value:photoMatte(new Uint8Array(result.alpha),result.width,result.height)});setMatteStatus('前景已独立，可调整主体占比。');}
+      catch(e){failed((e as Error).message);}
+    };
+    const crash=()=>{worker.current?.terminate();worker.current=null;clearTimeout(timer);failed('设备无法完成自动抠图，请重试或用手动天际线。');};
+    service.addEventListener('message',receive);service.addEventListener('error',crash);
+    const thumbnail=document.createElement('canvas');thumbnail.width=thumbnail.height=320;
+    const ctx=thumbnail.getContext('2d',{willReadFrequently:true})!;
+    ctx.drawImage(photo.image,0,0,320,320);const rgba=ctx.getImageData(0,0,320,320).data.buffer;
+    service.postMessage({id,rgba},[rgba]);thumbnail.width=thumbnail.height=1;
+    return()=>{clearTimeout(timer);service.removeEventListener('message',receive);service.removeEventListener('error',crash);};
+  },[photo,hasLocation,options.mode,matte?.id,matteRetry]);
   const [map,setMap]=useState<{key:string;frame:MapFrame}>(),[error,setError]=useState(''),[status,setStatus]=useState(''),[retry,setRetry]=useState(0);
   const [recording,setRecording]=useState(false),[film,setFilm]=useState(false);
   const [orientation,setOrientation]=useState<PrintShape>('portrait');
@@ -101,8 +132,6 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
     return()=>{cancelled=true;bitmap?.close();};
   },[assetId,coordinate?.[0],coordinate?.[1],date,name,photoId,storage]);
   useEffect(()=>()=>movieTask.current?.abort(),[]);
-  const latN=Number(lat),lonN=Number(lon);
-  const hasLocation=!!lat.trim()&&!!lon.trim()&&Number.isFinite(latN)&&Number.isFinite(lonN)&&Math.abs(latN)<=85&&Math.abs(lonN)<=180;
   const {shape,tone,zoom}=options,g=printGeometry(shape);
   const mapKey=hasLocation?JSON.stringify([lonN,latN,tone,shape,zoom]):'';
   useEffect(()=>{
@@ -120,15 +149,17 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
     },300);
     return()=>{clearTimeout(timer);abort.abort();active?.dispose();};
   },[mapKey,photo,tone,zoom,lonN,latN,g.w,g.h,retry]);
-  const frame=map?.key===mapKey?map.frame:undefined, canExport=!!frame&&!!photo&&!recording;
+  const activeMatte=photo&&matte?.id===photo.id?matte.value:undefined;
+  const frame=map?.key===mapKey?map.frame:undefined;
+  const canExport=!!frame&&!!photo&&!recording&&(options.mode!=='foreground'||!!activeMatte);
   const withMetadata:PrintOptions={...options,center:hasLocation?[lonN,latN] as Coordinate:undefined,attribution:frame?.receipt.printAttribution??[]};
   const draw=(destination:HTMLCanvasElement,scale:number,withPaper=paper)=>{
     if(!photo)return;
     destination.width=Math.round((withPaper?g.width:g.w)*scale);
     destination.height=Math.round((withPaper?g.height:g.h+g.footer)*scale);
-    paintPhotoPrint(destination,photo.image,[photo.image.width,photo.image.height],frame?.canvas,withMetadata,withPaper);
+    paintPhotoPrint(destination,photo.image,[photo.image.width,photo.image.height],frame?.canvas,withMetadata,withPaper,activeMatte);
   };
-  useEffect(()=>{if(canvas.current&&photo){
+  useEffect(()=>{if(canvas.current&&photo&&(!film||mask)){
     draw(canvas.current,.75);
     if(mask&&options.mode==='sky'){
       const context=canvas.current.getContext('2d')!;
@@ -200,8 +231,11 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
           <div className="two-columns"><Field label="日期"><input type="date" value={options.date} onChange={e=>set('date',e.target.value)}/></Field><Field label="天气（可选）"><input placeholder="例如 7°C · 晴" value={options.weather} maxLength={42} onChange={e=>set('weather',e.target.value)}/></Field></div>
           <Parameter label="地图缩放" value={zoom} onChange={v=>set('zoom',clamp(v,8,16))} min={8} max={16} step={.25}/>
           <Parameter label="叠加透明度" value={Math.round(options.opacity*100)} onChange={v=>set('opacity',v/100)} min={8} max={100} unit="%"/>
-          <div className="two-columns"><Select label="叠加范围" value={options.mode} onChange={v=>{set('mode',v);setMask(false);}} options={[{value:'sky',label:'仅天空'},{value:'all',label:'整张照片'}]}/><Button aria-pressed={mask} disabled={!photo||options.mode!=='sky'} onClick={()=>{setFilm(false);setMask(!mask);}}>{mask?'完成描边':'描出天际线'}</Button></div>
+          <div className="two-columns"><Select label="叠加范围" value={options.mode} onChange={v=>{set('mode',v);setMask(false);}} options={[{value:'foreground',label:'前景抠图，地图在后'},{value:'sky',label:'手动天际线'},{value:'all',label:'整张照片'}]}/><Button aria-pressed={mask} disabled={!photo||options.mode!=='sky'} onClick={()=>{setFilm(false);setMask(!mask);}}>{mask?'完成描边':'描出天际线'}</Button></div>
           {mask&&<><p className="help-text">按建筑/山脊边缘点选。地图留在线上方；左右边缘也可以点。</p><Button onClick={()=>set('horizon',levelPrintHorizon())}>重置边界</Button></>}
+          {options.mode==='foreground'&&<Parameter label="前景主体占比" value={Math.round((options.foregroundHeight??.54)*100)} onChange={v=>set('foregroundHeight',v/100)} min={28} max={80} unit="%"/>}
+          {options.mode==='foreground'&&matteStatus&&<p aria-live="polite" className="help-text">{matteStatus}</p>}
+          {options.mode==='foreground'&&matteError&&<p className="photo-print-error" role="alert">{matteError} <button type="button" onClick={()=>setMatteRetry(n=>n+1)}>重试识别</button> <button type="button" onClick={()=>set('mode','sky')}>手动天际线</button></p>}
           {options.mode==='sky'&&<Parameter label="地图覆盖高度" value={printHorizonReveal(options.horizon)} onChange={v=>set('horizon',revealPrintHorizon(options.horizon,v))} min={0} max={100} unit="%"/>}
           {options.mode==='sky'&&<Parameter label="边缘羽化" value={options.feather} onChange={v=>set('feather',v)} min={0} max={50} unit=" px"/>}
           <div className="two-columns"><Switch label="定位红点" checked={options.pin} onChange={v=>set('pin',v)}/><Switch label="拍摄方向扇形" checked={options.cone} onChange={v=>set('cone',v)} disabled={!options.pin}/></div>

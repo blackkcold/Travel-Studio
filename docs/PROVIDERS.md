@@ -61,3 +61,8 @@ Photon 软件采用 Apache-2.0；搜索结果来自 OSM，公共 demo 服务仅�
 9. [Tilezen/Joerd: Terrain Attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) — 逐源署名和许可。
 10. [Mapzen Data Rights and Attribution](https://www.mapzen.com/rights/) — 原始提供者的义务和地形来源入口。
 11. [Photon 官方仓库：Demo server / License](https://github.com/komoot/photon#demo-server) — 公共服务使用条件与软件许可。
+
+
+## 地图相纸的本地前景识别
+
+首次使用自动抠图，从 Hugging Face 下载固定版本的 [U²-Net 天空分割权重](https://huggingface.co/voyagerfromeast/skyseg/tree/d76f97cf68f049654f087d78d071dfd7505b2561)，校验 SHA-256 后在独立浏览器 Worker 中以 ONNX Runtime Web 推理。天空分割原作者 xiongzhu666，MIT；分发文件带原作者许可证，[源码](https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing)。模型请求不传照片、位置或推理张量。运行时与其许可证/第三方声明随静态应用分发；首次下载模型需要联网和支持 WebAssembly SIMD 的浏览器。识别失败时不会用未抠出的合成冒充自动结果。

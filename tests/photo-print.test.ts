@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {horizonWithPoint,levelPrintHorizon,revealPrintHorizon,printHorizonReveal,printFilmCardScale,printFilmLayout,printVideoSpec,printGeometry,scaleBar} from '../src/composition';
+import {horizonWithPoint,levelPrintHorizon,revealPrintHorizon,printHorizonReveal,printFilmCardScale,printFilmLayout,printVideoSpec,printGeometry,scaleBar,foregroundBounds,foregroundPlacement} from '../src/composition';
 import {compileMapStyle} from '../src/map';
 import {DEFAULT_CAMERA} from '../src/domain';
 
@@ -44,12 +44,28 @@ describe('相纸视频输出规格',()=>{
       expect(layout.card*g.height/g.width).toBeLessThan(layout.slotY);
     }
   });
-  it('raises visible map coverage to 72% with adjustable skyline height',()=>{
-    expect(levelPrintHorizon()).toEqual([[0,.72],[1,.72]]);
+  it('adjusts the manual skyline without changing the relative shape',()=>{
+    expect(levelPrintHorizon()).toEqual([[0,.56],[1,.56]]);
     const shaped=horizonWithPoint(levelPrintHorizon(),.5,.4);
     const adjusted=revealPrintHorizon(shaped,82);
     expect(printHorizonReveal(adjusted)).toBe(82);
-    expect(adjusted[1][1]).toBeCloseTo(.5,8);
+    expect(adjusted[1][1]).toBeCloseTo(.66,8);
     expect(revealPrintHorizon(shaped,100).flat().every(n=>n>=0&&n<=1)).toBe(true);
+  });
+});
+
+describe('前景图层',()=>{
+  it('rejects all-sky and all-foreground masks instead of presenting them as successful detections',()=>{
+    expect(foregroundBounds(new Uint8Array(100),10,10)).toBeUndefined();
+    expect(foregroundBounds(new Uint8Array(100).fill(255),10,10)).toBeUndefined();
+  });
+  it('keeps the full detected bounds, locks them to the bottom and changes their size without covering them',()=>{
+    const bounds={left:.1,top:.2,right:.92,bottom:.94};
+    const a=foregroundPlacement(3000,2000,1112,753,.54,bounds),b=foregroundPlacement(3000,2000,1112,753,.39,bounds);
+    expect(a.y+a.height*bounds.bottom).toBeCloseTo(753);
+    expect(a.x+a.width*bounds.left).toBeGreaterThanOrEqual(0);
+    expect(a.x+a.width*bounds.right).toBeLessThanOrEqual(1112);
+    expect(a.height*(bounds.bottom-bounds.top)).toBeCloseTo(753*.54);
+    expect(b.y+b.height*bounds.top).toBeGreaterThan(a.y+a.height*bounds.top);
   });
 });

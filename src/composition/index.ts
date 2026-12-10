@@ -3,3 +3,5 @@ export * from './render';
 export * from './annotations';
 
 export * from './photo-print';
+
+export * from './photo-foreground';

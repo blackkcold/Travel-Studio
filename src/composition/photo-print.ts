@@ -1,10 +1,11 @@
+import {foregroundPlacement,type PhotoMatte} from './photo-foreground';
 export type PrintPoint = [number, number];
 export type PrintTone = 'gold' | 'ice' | 'alpine';
 export type PrintShape = 'portrait' | 'landscape';
 export type PrintVideoResolution = '720' | '1080' | '2160';
 export type PrintVideoFps = 30 | 60;
 
-export const DEFAULT_MAP_REVEAL = 72;
+export const DEFAULT_MAP_REVEAL = 56;
 export function levelPrintHorizon(percent = DEFAULT_MAP_REVEAL): PrintPoint[] {
   const fraction = percent / 100;
   return [[0,fraction],[1,fraction]];
@@ -31,7 +32,7 @@ export interface PrintOptions {
   title: string; subtitle: string; date: string; weather: string;
   center?: PrintPoint; tone: PrintTone; shape: PrintShape;
   bearing: number; zoom: number; opacity: number; feather: number;
-  mode: 'sky' | 'all'; horizon: PrintPoint[]; pin: boolean; cone: boolean;
+  mode: 'foreground' | 'sky' | 'all'; foregroundHeight?:number; horizon: PrintPoint[]; pin: boolean; cone: boolean;
   attribution: string[];
 }
 
@@ -71,7 +72,7 @@ function caption(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,siz
   while(maxChars.length>0&&ctx.measureText(text).width>max){maxChars.pop();text=maxChars.join('')+'…';}
   ctx.fillText(text,x,y);
 }
-export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSource, photoSize:PrintPoint, map:HTMLCanvasElement|undefined, options:PrintOptions, withPaper=true) {
+export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSource, photoSize:PrintPoint, map:HTMLCanvasElement|undefined, options:PrintOptions, withPaper=true, matte?:PhotoMatte) {
   const g=printGeometry(options.shape), ctx=output.getContext('2d');
   if(!ctx)throw new Error('此设备无法生成相纸。');
   const {x,y,w,h,footer}=g, t=printThemes[options.tone];
@@ -80,14 +81,25 @@ export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSourc
   ctx.save();ctx.translate(withPaper?x:0,withPaper?y:0);
   const cover=Math.max(w/photoSize[0],h/photoSize[1]);const pw=photoSize[0]*cover, ph=photoSize[1]*cover;
   ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
-  ctx.drawImage(photo,(w-pw)/2,(h-ph)/2,pw,ph);
-  if(map){
+  if(options.mode==='foreground'&&matte&&map){
+    // Back to front: map, isolated subject, then the unchanged postcard graphics.
+    fill(ctx,options.tone==='gold'?'#2d2520':options.tone==='ice'?'#324957':'#607586',0,0,w,h);
+    ctx.globalAlpha=options.opacity;ctx.drawImage(map,0,0,w,h);ctx.globalAlpha=1;
+    const layer=document.createElement('canvas');
+    layer.width=Math.ceil(w*ctx.getTransform().a);layer.height=Math.ceil(h*ctx.getTransform().d);
+    const lc=layer.getContext('2d')!;
+    lc.scale(layer.width/w,layer.height/h);
+    const rect=foregroundPlacement(photoSize[0],photoSize[1],w,h,options.foregroundHeight??.52,matte.bounds);
+    lc.imageSmoothingQuality='high';lc.drawImage(photo,rect.x,rect.y,rect.width,rect.height);
+    lc.globalCompositeOperation='destination-in';lc.drawImage(matte.mask,rect.x,rect.y,rect.width,rect.height);
+    ctx.drawImage(layer,0,0,w,h);
+    layer.width=layer.height=1;
+  }else{
+    ctx.drawImage(photo,(w-pw)/2,(h-ph)/2,pw,ph);
+  }
+  if(map&&options.mode!=='foreground'){
     const layer=document.createElement('canvas');layer.width=output.width;layer.height=Math.ceil(layer.width*h/w);
     const lc=layer.getContext('2d')!;lc.scale(layer.width/w,layer.height/h);
-    if(options.mode==='sky'&&options.tone!=='alpine'){
-      // Give the geography a readable base; the same skyline mask protects the photo below.
-      fill(lc,options.tone==='gold'?'rgba(23,19,14,.53)':'rgba(29,52,70,.48)',0,0,w,h);
-    }
     lc.drawImage(map,0,0,w,h);
     if(options.mode==='sky'){
       lc.globalCompositeOperation='destination-in';

@@ -21,11 +21,13 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
     const at=(y:number)=>Array.from(ctx.getImageData(Math.round(canvas.width*.28),Math.round(canvas.height*y),12,9).data);
     return {mapBand:at((44+1090*.645)/1320),foreground:at((44+1090*.90)/1320)};
   });
-  const expanded=await sample();
+  await expect(tool.getByRole('slider',{name:'前景主体占比'})).toHaveValue('54');
+  await tool.getByRole('combobox',{name:'叠加范围'}).selectOption('sky');
   const cover=tool.getByRole('slider',{name:'地图覆盖高度'});
-  await expect(cover).toHaveValue('72');
-  await cover.fill('56');
+  await expect(cover).toHaveValue('56');
   const originalCoverage=await sample();
+  await cover.fill('72');
+  const expanded=await sample();
   const difference=(a:number[],b:number[])=>a.map((value,i)=>Math.abs(value-b[i]));
   expect(Math.max(...difference(expanded.mapBand,originalCoverage.mapBand))).toBeGreaterThan(10);
   // Compositing changes the browser's sampling path, allowing small 8-bit rounding differences.
