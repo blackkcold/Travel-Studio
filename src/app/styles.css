@@ -22,3 +22,29 @@
 
 .group-photo{height:88px;display:flex;align-items:center;gap:14px;border-bottom:1px solid #dde2d7}.group-photo>.photo-card{width:84px;height:66px;flex-shrink:0}.group-photo>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:7px}.group-photo strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.group-photo .button{font-size:11px}@media(max-width:800px){.group-photo{gap:9px}.group-photo>.photo-card{width:58px;height:56px}.group-photo strong{font-size:10px}.group-photo small{font-size:10px}.group-photo .button{padding:7px;font-size:10px}}
 @media(prefers-reduced-transparency:reduce){.surface-material{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#f8f9f4!important}}
+
+/* The onboarding card stays beside the workspace, not over a blocking scrim. */
+.studio-welcome-actions,.studio-welcome-links{flex-wrap:wrap}
+.studio-welcome-links{margin-top:4px}
+.studio-welcome-links .button.quiet{min-height:34px}
+.studio-guide{position:absolute;z-index:27;right:28px;bottom:132px;width:min(325px,calc(100% - 32px));padding:16px 18px;background:#fbfaf3;border:1px solid #c7caba;border-radius:13px;color:#28392f;box-shadow:0 6px 20px #253c2520}
+.studio-guide>span,.demo-status>span{font-size:11px;font-weight:600;color:#506451;letter-spacing:.07em}
+.studio-guide h2{margin:5px 0 7px;font:600 18px/1.4 "Noto Serif SC",serif}
+.studio-guide p,.guide-export-note{font-size:12px;line-height:1.6;margin:0 0 9px}
+.studio-guide>div{display:flex;gap:5px;flex-wrap:wrap}
+.studio-guide .button,.demo-status .button{min-height:37px}
+.demo-status{position:absolute;z-index:24;left:50%;top:95px;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:6px;padding:0 6px 0 11px;border-radius:9px;border:1px solid #c7caba;background:#fbfaf3}
+.guide-export-note{grid-column:1/-1;border-left:2px solid #7a8a72;padding:4px 9px;color:#384c3b}
+@media(max-width:800px){
+  .studio-guide{right:12px;bottom:139px;width:min(320px,calc(100% - 24px));padding:12px 14px}
+  .studio-guide h2{font-size:16px}
+  .studio-guide p{font-size:11px}
+  .demo-status{top:76px;left:auto;right:12px;transform:none;z-index:22}
+  .mode-atlas .demo-status{right:64px}
+  .studio-welcome .surface-content>div{column-gap:4px}
+}
+@media(max-width:800px){
+  .demo-status,.mode-atlas .demo-status{top:120px;left:16px;right:auto}
+  .mode-atlas .workspace-dropzone:has(.journey-panel) .studio-guide,
+  .mode-artwork .workspace-dropzone:has(.editor-panel) .studio-guide{top:167px;bottom:auto;left:12px;right:auto;width:min(300px,calc(100% - 76px))}
+}
