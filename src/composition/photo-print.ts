@@ -156,12 +156,15 @@ export const PRINT_FILM_HOLD_MS=3500;
 
 export function printFilmLayout(width:number,height:number,cardWidth:number,cardHeight:number) {
   const wide=width>height, unit=Math.min(width,height);
-  const card=Math.min(width*(wide?.83:.81),height*(wide?.70:.67)*cardWidth/cardHeight);
+  if(wide!==(cardWidth>cardHeight))throw new Error('视频与相纸的方向必须一致。');
+  // The reference's upright sheet uses most of the area above the slot,
+  // with a small, intentional top margin rather than a large blank panel.
+  const card=Math.min(width*(wide?.83:.78),height*(wide?.70:.64)*cardWidth/cardHeight);
   return {wide,unit,card,slotY:height*(wide?.825:.801),panelWidth:Math.min(width,unit*1.47)};
 }
 
-export function printFilmCardScale(shape:PrintShape, video:Pick<PrintVideoSpec,'width'|'height'>):number {
-  const g=printGeometry(shape);
+export function printFilmCardScale(video:Pick<PrintVideoSpec,'width'|'height'|'orientation'>):number {
+  const g=printGeometry(video.orientation);
   return Math.max(1,printFilmLayout(video.width,video.height,g.width,g.height).card/g.width);
 }
 

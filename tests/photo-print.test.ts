@@ -37,12 +37,23 @@ describe('相纸视频输出规格',()=>{
     expect(printVideoSpec('landscape','1080',30)).toMatchObject({width:1920,height:1080,frames:171,canUseRecorder:true});
   });
   it('uses native-resolution card pixels whenever a film requests them',()=>{
-    for(const orientation of ['portrait','landscape'] as const)for(const shape of ['portrait','landscape'] as const){
-      const v=printVideoSpec(orientation,'2160',60), g=printGeometry(shape);
+    for(const orientation of ['portrait','landscape'] as const){
+      const v=printVideoSpec(orientation,'2160',60), g=printGeometry(orientation);
       const layout=printFilmLayout(v.width,v.height,g.width,g.height);
-      expect(g.width*printFilmCardScale(shape,v)+.001).toBeGreaterThanOrEqual(layout.card);
+      expect(g.width*printFilmCardScale(v)+.001).toBeGreaterThanOrEqual(layout.card);
       expect(layout.card*g.height/g.width).toBeLessThan(layout.slotY);
     }
+  });
+  it('uses an upright paper filling the vertical stage and rejects direction mismatches',()=>{
+    const stage=printVideoSpec('portrait','2160',60), p=printGeometry('portrait'), l=printGeometry('landscape');
+    const layout=printFilmLayout(stage.width,stage.height,p.width,p.height);
+    const cover=layout.card*p.height/p.width/stage.height;
+    expect(cover).toBeGreaterThan(.61);
+    expect(cover).toBeLessThanOrEqual(.65);
+    expect(layout.slotY/stage.height-.037-cover).toBeGreaterThan(.11);
+    expect(layout.slotY/stage.height-.037-cover).toBeLessThan(.15);
+    expect(()=>printFilmLayout(stage.width,stage.height,l.width,l.height)).toThrow(/方向必须一致/);
+    expect(()=>printFilmLayout(3840,2160,p.width,p.height)).toThrow(/方向必须一致/);
   });
   it('adjusts the manual skyline without changing the relative shape',()=>{
     expect(levelPrintHorizon()).toEqual([[0,.56],[1,.56]]);

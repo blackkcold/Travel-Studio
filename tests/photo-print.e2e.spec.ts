@@ -48,6 +48,13 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
   await png.saveAs(info.outputPath('kyoto-print.png'));
   const data=await readFile(info.outputPath('kyoto-print.png'));
   expect(data.readUInt32BE(16)).toBe(1800);expect(data.readUInt32BE(20)).toBe(2640);
+  const paperFormat=tool.getByRole('combobox',{name:'相纸版式'});
+  const videoFormat=tool.getByRole('combobox',{name:'视频方向'});
+  await paperFormat.selectOption('landscape');
+  await expect(videoFormat).toHaveValue('landscape');
+  await videoFormat.selectOption('portrait');
+  await expect(paperFormat).toHaveValue('portrait');
+  await expect(tool.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45000});
   await tool.getByRole('button',{name:'预览出纸动画'}).click();
   await expect(tool.getByLabel('相纸翻面动画')).toBeVisible();
   const verifyFilm=async(width:number,height:number,fps:number)=>{
@@ -73,9 +80,13 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
     test.setTimeout(1_100_000);
     await tool.getByRole('combobox',{name:'视频分辨率'}).selectOption('2160');
     await tool.getByRole('combobox',{name:'视频帧率'}).selectOption('60');
-    await tool.getByRole('combobox',{name:'视频方向'}).selectOption('landscape');
+    await videoFormat.selectOption('landscape');
+    await expect(paperFormat).toHaveValue('landscape');
+    await expect(tool.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45000});
     await verifyFilm(3840,2160,60);
-    await tool.getByRole('combobox',{name:'视频方向'}).selectOption('portrait');
+    await videoFormat.selectOption('portrait');
+    await expect(paperFormat).toHaveValue('portrait');
+    await expect(tool.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45000});
     await verifyFilm(2160,3840,60);
   }else if(await page.evaluate(()=>typeof VideoEncoder!=='undefined')){
     await verifyFilm(720,1280,30);

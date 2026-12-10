@@ -103,11 +103,8 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   },[photo,hasLocation,options.mode,matte?.id,matteRetry]);
   const [map,setMap]=useState<{key:string;frame:MapFrame}>(),[error,setError]=useState(''),[status,setStatus]=useState(''),[retry,setRetry]=useState(0);
   const [recording,setRecording]=useState(false),[film,setFilm]=useState(false);
-  const [orientation,setOrientation]=useState<PrintShape>('portrait');
   const [resolution,setResolution]=useState<PrintVideoResolution>('720');
   const [fps,setFps]=useState<PrintVideoFps>(30);
-  const video=printVideoSpec(orientation,resolution,fps);
-  const movieAvailable=typeof VideoEncoder!=='undefined'||(video.canUseRecorder&&videoTypes().length>0);
   const incoming=useRef<number|null>(null);
   const importPhoto=()=>{incoming.current=photos.length;onImport();};
   useEffect(()=>{if(incoming.current!==null&&photos.length>incoming.current){incoming.current=null;setPhotoId(photos.at(-1)!.id);}},[photos]);
@@ -133,6 +130,9 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   },[assetId,coordinate?.[0],coordinate?.[1],date,name,photoId,storage]);
   useEffect(()=>()=>movieTask.current?.abort(),[]);
   const {shape,tone,zoom}=options,g=printGeometry(shape);
+  // One format drives map framing, paper composition, the stage preview and the encoded canvas.
+  const orientation=shape, video=printVideoSpec(orientation,resolution,fps);
+  const movieAvailable=typeof VideoEncoder!=='undefined'||(video.canUseRecorder&&videoTypes().length>0);
   const mapKey=hasLocation?JSON.stringify([lonN,latN,tone,shape,zoom]):'';
   useEffect(()=>{
     const abort=new AbortController();let active:MapFrame|undefined;
@@ -178,6 +178,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
     const step=(time:number)=>{const elapsed=time-start;paintPrintFilm(output,card,elapsed%(PRINT_FILM_MS+650));id=requestAnimationFrame(step);};
     id=requestAnimationFrame(step);return()=>cancelAnimationFrame(id);
   });
+  const setFormat=(value:PrintShape)=>setOptions(o=>o.shape===value?o:{...o,shape:value,horizon:levelPrintHorizon()});
   const set=<K extends keyof PrintOptions>(key:K,value:PrintOptions[K])=>setOptions(o=>({...o,[key]:value}));
   const horizonClick=(e:PointerEvent<HTMLCanvasElement>)=>{
     if(!mask||options.mode!=='sky')return;
@@ -198,7 +199,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
     const out=document.createElement('canvas'),card=document.createElement('canvas');
     try{
       out.width=video.width;out.height=video.height;
-      draw(card,printFilmCardScale(shape,video),true);
+      draw(card,printFilmCardScale(video),true);
       const preview=filmCanvas.current;
       if(preview){preview.width=orientation==='portrait'?450:800;preview.height=orientation==='portrait'?800:450;paintPrintFilm(preview,card,PRINT_FILM_HOLD_MS);}
       let blob=await encodePrint(out,card,video,abort.signal,value=>setStatus(`正在逐帧编码 ${descriptor} · ${Math.round(value*100)}%`)),lastError:unknown;
@@ -218,7 +219,8 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
       <div className="photo-print-preview">
         {photo ? <>
           <canvas ref={canvas} hidden={film&&!mask} aria-label="地图相纸预览" onPointerDown={horizonClick} className={mask?'photo-print-mask':''}/>
-          <canvas ref={filmCanvas} hidden={!film||mask} aria-label="相纸翻面动画"/>
+          <canvas ref={filmCanvas} hidden={!film||mask||(!canExport&&!recording)} aria-label="相纸翻面动画"/>
+          {film&&!mask&&!canExport&&!recording&&<div className="photo-print-empty" aria-live="polite">{error?'新方向的地图还没有载入。':`正在为${orientation==='portrait'?'竖屏':'横屏'}重新取景…`}</div>}
         </>:<div className="photo-print-empty"><strong>把真实地图印进照片</strong><p>选一张旅行照片，保留前景，把所在地点的路网或地形叠进天空。</p><Button variant="primary" onClick={importPhoto}>添加照片</Button></div>}
       </div>
       <section className="photo-print-controls" aria-label="相纸设置">
@@ -227,7 +229,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
           <div className="two-columns"><Field label="地名"><input value={options.title} maxLength={65} onChange={e=>set('title',e.target.value)}/></Field><Field label="地点副标题"><input value={options.subtitle} maxLength={80} onChange={e=>set('subtitle',e.target.value)}/></Field></div>
           <div className="two-columns"><Field label="纬度"><input inputMode="decimal" placeholder="例如 31.2304" value={lat} onChange={e=>setLat(e.target.value)}/></Field><Field label="经度"><input inputMode="decimal" placeholder="例如 121.4737" value={lon} onChange={e=>setLon(e.target.value)}/></Field></div>
           {photo&&!hasLocation&&<p className="help-text">没有有效定位。请填写 WGS84 经纬度，或在行程中给照片确认地点。</p>}
-          <div className="two-columns"><Select<PrintTone> label="地图风格" value={tone} onChange={v=>set('tone',v)} options={[{value:'gold',label:'暖金夜城'},{value:'ice',label:'冷白城市'},{value:'alpine',label:'蓝灰地形'}]}/><Select<PrintShape> label="相纸版式" value={shape} onChange={v=>{setOptions(o=>({...o,shape:v,horizon:levelPrintHorizon()}));}} options={[{value:'portrait',label:'竖幅相纸'},{value:'landscape',label:'横幅相纸'}]}/></div>
+          <div className="two-columns"><Select<PrintTone> label="地图风格" value={tone} onChange={v=>set('tone',v)} options={[{value:'gold',label:'暖金夜城'},{value:'ice',label:'冷白城市'},{value:'alpine',label:'蓝灰地形'}]}/><Select<PrintShape> label="相纸版式" value={shape} onChange={setFormat} options={[{value:'portrait',label:'竖幅相纸'},{value:'landscape',label:'横幅相纸'}]}/></div>
           <div className="two-columns"><Field label="日期"><input type="date" value={options.date} onChange={e=>set('date',e.target.value)}/></Field><Field label="天气（可选）"><input placeholder="例如 7°C · 晴" value={options.weather} maxLength={42} onChange={e=>set('weather',e.target.value)}/></Field></div>
           <Parameter label="地图缩放" value={zoom} onChange={v=>set('zoom',clamp(v,8,16))} min={8} max={16} step={.25}/>
           <Parameter label={options.mode==='foreground'?'地图图层透明度':'叠加透明度'} value={Math.round(options.opacity*100)} onChange={v=>set('opacity',v/100)} min={8} max={100} unit="%"/>
@@ -242,11 +244,11 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
           {options.pin&&options.cone&&<Parameter label="手动拍摄方向" value={options.bearing} onChange={v=>set('bearing',v)} min={0} max={359} unit="°"/>}
           <Switch label="PNG 保留相纸白边" checked={paper} onChange={setPaper}/>
           <div className="photo-print-video-options">
-            <Select<PrintShape> label="视频方向" value={orientation} onChange={setOrientation} options={[{value:'portrait',label:'竖屏 9:16'},{value:'landscape',label:'横屏 16:9'}]}/>
+            <Select<PrintShape> label="视频方向" value={orientation} onChange={setFormat} options={[{value:'portrait',label:'竖屏 9:16'},{value:'landscape',label:'横屏 16:9'}]}/>
             <Select<PrintVideoResolution> label="视频分辨率" value={resolution} onChange={setResolution} options={[{value:'720',label:'720p'},{value:'1080',label:'1080p'},{value:'2160',label:'4K UHD'}]}/>
             <Select label="视频帧率" value={String(fps) as '30'|'60'} onChange={v=>setFps(v==='60'?60:30)} options={[{value:'30',label:'30 fps'},{value:'60',label:'60 fps'}]}/>
           </div>
-          <p className="help-text">视频输出 {video.width} × {video.height} · {fps} fps。方向与相纸版式独立。{!movieAvailable?'当前浏览器不支持选定规格。':''}</p>
+          <p className="help-text">视频输出 {video.width} × {video.height} · {fps} fps。视频与相纸使用同一方向及原生版式。{!movieAvailable?'当前浏览器不支持选定规格。':''}</p>
         </fieldset>
         <div className="photo-print-actions"><Button disabled={!canExport} onClick={()=>{setMask(false);setFilm(!film);}}>{film?'回到相纸':'预览出纸动画'}</Button><Button variant="primary" disabled={!canExport} onClick={()=>void exportPhoto()}>导出 PNG</Button><Button disabled={!canExport||!movieAvailable} onClick={()=>void exportMovie()}>导出相纸视频</Button>{recording&&<Button onClick={()=>{movieTask.current?.abort();setRecording(false);setStatus('已取消视频导出');}}>取消导出</Button>}</div>
         {status&&<p role="status" className="help-text">{status}</p>}{error&&<p role="alert" className="photo-print-error">{error} {hasLocation&&photo&&!frame&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试地图</button>}</p>}
