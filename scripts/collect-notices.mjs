@@ -4,6 +4,12 @@ import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..');
 const lock=JSON.parse(await fs.readFile(path.join(root,'package-lock.json'),'utf8'));
 const packages=[];
+const supplementary=new Map([
+  ['guid-typescript@1.0.9','guid-typescript-ISC.txt'],
+  ['murmurhash-js@1.0.0','murmurhash-js-MIT.txt'],
+  ['onnxruntime-common@1.23.2','ONNX-Runtime-MIT.txt'],
+  ['onnxruntime-web@1.23.2','ONNX-Runtime-MIT.txt'],
+]);
 for(const [location,entry] of Object.entries(lock.packages)){
   if(!location||entry.dev||!location.startsWith('node_modules/'))continue;
   const directory=path.join(root,location);
@@ -21,6 +27,8 @@ for(const [location,entry] of Object.entries(lock.packages)){
     }
   }
   const license=typeof metadata.license==='string'?metadata.license:metadata.license?.type??'See included notice';
+  const supplemental=supplementary.get(`${metadata.name}@${metadata.version}`);
+  if(!texts.length&&supplemental)texts.push({name:supplemental,text:(await fs.readFile(path.join(root,'public','licenses',supplemental),'utf8')).trim()});
   if(!texts.length)throw new Error(`No distribution notice found for ${metadata.name}@${metadata.version}`);
   const key=`${metadata.name}@${metadata.version}`;
   if(!packages.some(item=>item.key===key))packages.push({key,name:metadata.name,version:metadata.version,license,texts});

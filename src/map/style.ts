@@ -13,6 +13,8 @@ export interface MapArtRecipe {
   building: string;
   label: string;
   route: string;
+  relief?: boolean;
+  photoOverlay?: boolean;
   roadWidth?: number;
   labelDensity?: number;
   fontFamily?: string;
@@ -122,6 +124,7 @@ export function compileMapStyle(options: MapStyleOptions): StyleSpecification {
   const density = Math.min(2,Math.max(.35,p.labelDensity ?? 1));
   const font = [p.fontFamily || 'Noto Sans Regular'];
   const lineWidth = ['interpolate',['linear'],['zoom'],5,.3*width,10,.8*width,15,3*width,19,12*width];
+  const roadWeight:ExpressionSpecification=['match',['get',f.class],['motorway','trunk'],1.6,['primary','secondary'],1.15,['tertiary','minor','residential'],.58,.37];
   const layers: LayerSpecification[] = [
     {id:'land',type:'background',paint:{'background-color':p.land}},
     {id:'landcover',type:'fill',source:'basemap','source-layer':l.landcover,paint:{'fill-color':p.park,'fill-opacity':.45}},
@@ -130,7 +133,7 @@ export function compileMapStyle(options: MapStyleOptions): StyleSpecification {
     {id:'waterways',type:'line',source:'basemap','source-layer':l.waterway,paint:{'line-color':p.water,'line-width':['interpolate',['linear'],['zoom'],8,.7,14,2,18,5]}},
     {id:'boundaries',type:'line',source:'basemap','source-layer':l.boundary,minzoom:2,paint:{'line-color':p.label,'line-opacity':.24,'line-width':.7,'line-dasharray':[3,2]}},
     {id:'road-case',type:'line',source:'basemap','source-layer':l.transportation,filter:['!=',['get',f.class],'rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':p.roadCase,'line-width':['interpolate',['linear'],['zoom'],5,.7*width,10,1.5*width,15,4.5*width,19,14*width]}},
-    {id:'roads',type:'line',source:'basemap','source-layer':l.transportation,filter:['!=',['get',f.class],'rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':p.road,'line-width':lineWidth as ExpressionSpecification}},
+    {id:'roads',type:'line',source:'basemap','source-layer':l.transportation,filter:['!=',['get',f.class],'rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':p.road,'line-opacity':p.photoOverlay?['match',['get',f.class],['motorway','trunk','primary'],1,['secondary','tertiary'],.82,.57]:1,'line-width':p.photoOverlay?['interpolate',['linear'],['zoom'],5,['*',.3*width,roadWeight],10,['*',.8*width,roadWeight],15,['*',3*width,roadWeight],19,['*',12*width,roadWeight]]:lineWidth as ExpressionSpecification}},
     {id:'railways',type:'line',source:'basemap','source-layer':l.transportation,filter:['==',['get',f.class],'rail'],minzoom:10,paint:{'line-color':p.label,'line-width':.8,'line-opacity':.45,'line-dasharray':[2,2]}},
     {id:'buildings-flat',type:'fill',source:'basemap','source-layer':l.building,minzoom:12,layout:{visibility:options.camera.terrain ? 'none':'visible'},paint:{'fill-color':p.building,'fill-opacity':.72,'fill-outline-color':p.roadCase}},
     {id:'buildings-3d',type:'fill-extrusion',source:'basemap','source-layer':l.building,minzoom:13,layout:{visibility:options.camera.terrain ? 'visible':'none'},paint:{
@@ -162,6 +165,11 @@ export function compileMapStyle(options: MapStyleOptions): StyleSpecification {
   if (options.camera.terrain) {
     style.sources.terrain = terrainSource(options.camera.terrainProvider);
     style.terrain = {source:'terrain',exaggeration:options.camera.exaggeration};
+    if(p.relief) {
+      style.layers.splice(1,0,{id:'print-relief',type:'hillshade',source:'terrain',paint:{
+        'hillshade-exaggeration':.72,'hillshade-shadow-color':'#141e34','hillshade-highlight-color':'#f3f5ed','hillshade-accent-color':'#293a54',
+      }});
+    }
   }
   return style;
 }
