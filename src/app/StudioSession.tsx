@@ -29,6 +29,6 @@ export function StudioSession({personal}:{personal:AppServices}){
   return <ServicesContext.Provider value={demo??personal}>
     <App key={demo?'demo':'personal'} demo={!!demo} guide={guide} loadingDemo={loading} demoError={error}
       onDemo={startDemo} onGuide={()=>setGuide(true)} onFinishGuide={finishGuide}
-      onClearDemo={()=>{demo?.dispose();setDemo(undefined);setGuide(false);setError('');}}/>
+      onClearDemo={()=>{demo?.dispose();setDemo(undefined);if(guide)finishGuide('skipped');setError('');}}/>
   </ServicesContext.Provider>;
 }
