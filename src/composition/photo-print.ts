@@ -1,6 +1,32 @@
 export type PrintPoint = [number, number];
 export type PrintTone = 'gold' | 'ice' | 'alpine';
 export type PrintShape = 'portrait' | 'landscape';
+export type PrintVideoResolution = '720' | '1080' | '2160';
+export type PrintVideoFps = 30 | 60;
+
+export const DEFAULT_MAP_REVEAL = 72;
+export function levelPrintHorizon(percent = DEFAULT_MAP_REVEAL): PrintPoint[] {
+  const fraction = percent / 100;
+  return [[0,fraction],[1,fraction]];
+}
+export function revealPrintHorizon(points: PrintPoint[], percent: number): PrintPoint[] {
+  // Move the whole traced skyline without flattening its shape.
+  const edges = [points[0][1],points.at(-1)![1]];
+  const offset = percent / 100 - (edges[0]+edges[1])/2;
+  return points.map(([x,y])=>[x,Math.min(1,Math.max(0,y+offset))]);
+}
+export function printHorizonReveal(points: PrintPoint[]): number {
+  return Math.round(50*(points[0][1]+points.at(-1)![1]));
+}
+
+export function printVideoSpec(orientation: PrintShape, resolution: PrintVideoResolution, fps: PrintVideoFps) {
+  const short = Number(resolution), long = short * 16 / 9;
+  const width=orientation==='portrait'?short:long, height=orientation==='portrait'?long:short;
+  const bitrate = (resolution==='2160'?24_000_000:resolution==='1080'?9_000_000:4_000_000) * (fps===60?1.25:1);
+  return {orientation,resolution,width,height,fps,bitrate,frames:Math.round(PRINT_FILM_MS*fps/1000),canUseRecorder:resolution!=='2160'&&fps===30};
+}
+export type PrintVideoSpec = ReturnType<typeof printVideoSpec>;
+
 export interface PrintOptions {
   title: string; subtitle: string; date: string; weather: string;
   center?: PrintPoint; tone: PrintTone; shape: PrintShape;
@@ -58,6 +84,10 @@ export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSourc
   if(map){
     const layer=document.createElement('canvas');layer.width=output.width;layer.height=Math.ceil(layer.width*h/w);
     const lc=layer.getContext('2d')!;lc.scale(layer.width/w,layer.height/h);
+    if(options.mode==='sky'&&options.tone!=='alpine'){
+      // Give the geography a readable base; the same skyline mask protects the photo below.
+      fill(lc,options.tone==='gold'?'rgba(23,19,14,.53)':'rgba(29,52,70,.48)',0,0,w,h);
+    }
     lc.drawImage(map,0,0,w,h);
     if(options.mode==='sky'){
       lc.globalCompositeOperation='destination-in';
@@ -104,18 +134,37 @@ export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSourc
 
 const ease=(x:number)=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);};
 export const PRINT_FILM_MS=5700;
+export const PRINT_FILM_HOLD_MS=3500;
+
+export function printFilmLayout(width:number,height:number,cardWidth:number,cardHeight:number) {
+  const wide=width>height, unit=Math.min(width,height);
+  const card=Math.min(width*(wide?.83:.81),height*(wide?.70:.67)*cardWidth/cardHeight);
+  return {wide,unit,card,slotY:height*(wide?.825:.801),panelWidth:Math.min(width,unit*1.47)};
+}
+
+export function printFilmCardScale(shape:PrintShape, video:Pick<PrintVideoSpec,'width'|'height'>):number {
+  const g=printGeometry(shape);
+  return Math.max(1,printFilmLayout(video.width,video.height,g.width,g.height).card/g.width);
+}
+
 export function paintPrintFilm(canvas:HTMLCanvasElement, print:HTMLCanvasElement, elapsed:number) {
   const c=canvas.getContext('2d');if(!c)return;
-  const {width:w,height:h}=canvas, p=elapsed/1000, ySlot=h*.801, size=Math.min(w*.75,h*.63*print.width/print.height);
+  const {width:w,height:h}=canvas, p=elapsed/1000;
+  const {unit,card:size,slotY:ySlot,panelWidth}=printFilmLayout(w,h,print.width,print.height);
   const ch=size*print.height/print.width, reveal=ease(p/1.65), turn=ease((p-1.9)/.85)*Math.PI;
   const cardY=ySlot-ch*reveal-h*.037*reveal-Math.sin(ease((p-1.5)/2)*Math.PI)*h*.045;
   const sx=Math.cos(turn), cy=cardY+ch/2;
   fill(c,'#f4f2ee',0,0,w,h);
   c.save();c.beginPath();c.rect(0,0,w,ySlot);c.clip();c.translate(w/2,cy);c.rotate((p>2.6?-.034:0)*ease((p-2.6)/.5));c.scale(Math.max(.015,Math.abs(sx)),1);
-  c.shadowColor='#23201c42';c.shadowOffsetX=w*.012;c.shadowOffsetY=w*.018;c.shadowBlur=w*.04;
+  // Feather the silhouette in small alpha layers instead of blurring a 4K canvas every frame.
+  c.fillStyle='#29251e10';
+  for(let i=7;i>0;i--){
+    const spread=unit*.0014*i;
+    c.beginPath();c.roundRect(-size/2+unit*.01-spread,-ch/2+unit*.018-spread,size+spread*2,ch+spread*2,spread+unit*.003);c.fill();
+  }
   if(sx<0)c.drawImage(print,-size/2,-ch/2,size,ch);
   else{
-    fill(c,'#262428',-size/2,-ch/2,size,ch);c.shadowColor='transparent';
+    fill(c,'#262428',-size/2,-ch/2,size,ch);
     const sheen=c.createLinearGradient(-size/2,0,size/2,0);sheen.addColorStop(0,'#ffffff00');sheen.addColorStop(.58,'#ffffff22');sheen.addColorStop(1,'#ffffff00');
     c.fillStyle=sheen;c.fillRect(-size/2,-ch/2,size,ch);
     fill(c,'#414249',-size/2,-ch/2,size,ch*.047);fill(c,'#414249',-size/2,ch*.40,size,ch*.10);
@@ -125,7 +174,9 @@ export function paintPrintFilm(canvas:HTMLCanvasElement, print:HTMLCanvasElement
   c.restore();
   const surface=c.createLinearGradient(0,ySlot,0,h);surface.addColorStop(0,'#647b4f');surface.addColorStop(1,'#465c37');
   c.fillStyle=surface;c.fillRect(0,ySlot,w,h-ySlot);
-  fill(c,'#cfcec6',w*.08,ySlot+h*.032,w*.84,h*.032);fill(c,'#242423',w*.105,ySlot+h*.040,w*.79,h*.016);
-  for(const [x,r,color] of [[.09,.057,'#e0e2d9'],[.91,.039,'#f07356']] as const){c.beginPath();c.arc(w*x,h*.943,w*r,0,Math.PI*2);c.fillStyle=color;c.fill();}
-  c.fillStyle='#f7f1db';c.textAlign='center';caption(c,'Travel Studio',w*.5,h*.95,w*.057,w*.51,'system-ui','italic 900');c.textAlign='left';
+  const px=(w-panelWidth)/2;
+  fill(c,'#cfcec6',px+panelWidth*.08,ySlot+h*.028,panelWidth*.84,h*.030);
+  fill(c,'#242423',px+panelWidth*.105,ySlot+h*.035,panelWidth*.79,h*.016);
+  for(const [x,r,color] of [[.09,.051,'#e0e2d9'],[.91,.035,'#f07356']] as const){c.beginPath();c.arc(px+panelWidth*x,h*.94,unit*r,0,Math.PI*2);c.fillStyle=color;c.fill();}
+  c.fillStyle='#f7f1db';c.textAlign='center';caption(c,'Travel Studio',w*.5,h*.95,unit*.056,panelWidth*.51,'system-ui','italic 900');c.textAlign='left';
 }

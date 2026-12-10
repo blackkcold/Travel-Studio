@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {ALL_FORMATS,BufferSource,EncodedPacketSink,Input} from 'mediabunny';
 import {GPS_PHOTOS,UNKNOWN_PHOTO} from './helpers/app';
 
 test('photo print from original GPS photo: skyline, real map, PNG and animated video',async({page},info)=>{
@@ -14,6 +15,20 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
   await tool.getByLabel('地点副标题',{exact:true}).fill('Japan · Higashiyama');
   await expect.poll(async()=> (await tool.innerText()).match(/真实地图已加载|地图、字体或地形资源等待超时|加载真实|TypeError/)?.[0]??'',{timeout:45000}).toBe('真实地图已加载');
   const preview=tool.getByLabel('地图相纸预览');await expect(preview).toBeVisible();
+  // Compare pixels well away from the mask gradient and metadata.
+  const sample=()=>preview.evaluate(node=>{
+    const canvas=node as HTMLCanvasElement, ctx=canvas.getContext('2d')!;
+    const at=(y:number)=>Array.from(ctx.getImageData(Math.round(canvas.width*.28),Math.round(canvas.height*y),12,9).data);
+    return {mapBand:at((44+1090*.645)/1320),foreground:at((44+1090*.90)/1320)};
+  });
+  const expanded=await sample();
+  const cover=tool.getByRole('slider',{name:'地图覆盖高度'});
+  await expect(cover).toHaveValue('72');
+  await cover.fill('56');
+  const originalCoverage=await sample();
+  expect(expanded.mapBand).not.toEqual(originalCoverage.mapBand);
+  expect(expanded.foreground).toEqual(originalCoverage.foreground);
+  await cover.fill('72');
   const skyline=await preview.evaluate(node=>{
     const c=node as HTMLCanvasElement;return c.toDataURL();
   });
@@ -30,13 +45,35 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
   expect(data.readUInt32BE(16)).toBe(1800);expect(data.readUInt32BE(20)).toBe(2640);
   await tool.getByRole('button',{name:'预览出纸动画'}).click();
   await expect(tool.getByLabel('相纸翻面动画')).toBeVisible();
-  if(await tool.getByRole('button',{name:'导出相纸视频'}).isEnabled()){
-    const videoWait=page.waitForEvent('download',{timeout:90000});
+  const verifyFilm=async(width:number,height:number,fps:number)=>{
+    const waiting=page.waitForEvent('download',{timeout:process.env.TRAVEL_4K==='1'?540_000:90_000});
     await tool.getByRole('button',{name:'导出相纸视频'}).click();
-    const video=await videoWait;
-    expect(video.suggestedFilename()).toMatch(/\.(mp4|webm)$/);
-    await video.saveAs(info.outputPath(video.suggestedFilename()));
-    expect((await readFile(info.outputPath(video.suggestedFilename()))).length).toBeGreaterThan(10_000);
+    const video=await waiting, filename=video.suggestedFilename(), path=info.outputPath(filename);
+    expect(filename).toMatch(/\.(mp4|webm)$/);
+    expect(filename).not.toContain('-realtime');
+    await video.saveAs(path);
+    const input=new Input({formats:ALL_FORMATS,source:new BufferSource(await readFile(path))});
+    try{
+      const track=await input.getPrimaryVideoTrack();
+      expect(await track?.getDisplayWidth()).toBe(width);expect(await track?.getDisplayHeight()).toBe(height);
+      expect(await input.computeDuration()).toBeCloseTo(5.7,2);
+      const times:number[]=[];
+      for await(const packet of new EncodedPacketSink(track!).packets(undefined,undefined,{metadataOnly:true}))times.push(packet.timestamp);
+      times.sort((a,b)=>a-b);
+      expect(times).toHaveLength(Math.round(5.7*fps));
+      expect(Math.max(...times.map((time,i)=>Math.abs(time-i/fps)))).toBeLessThan(.002);
+    }finally{input.dispose();}
+  };
+  if(process.env.TRAVEL_4K==='1'){
+    test.setTimeout(1_100_000);
+    await tool.getByRole('combobox',{name:'视频分辨率'}).selectOption('2160');
+    await tool.getByRole('combobox',{name:'视频帧率'}).selectOption('60');
+    await tool.getByRole('combobox',{name:'视频方向'}).selectOption('landscape');
+    await verifyFilm(3840,2160,60);
+    await tool.getByRole('combobox',{name:'视频方向'}).selectOption('portrait');
+    await verifyFilm(2160,3840,60);
+  }else if(await page.evaluate(()=>typeof VideoEncoder!=='undefined')){
+    await verifyFilm(720,1280,30);
   }
   expect(faults).toEqual([]);
 });

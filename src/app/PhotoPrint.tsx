@@ -1,12 +1,11 @@
 import {useEffect, useRef, useState, type PointerEvent} from 'react';
 import {DEFAULT_CAMERA, type Coordinate} from '../domain';
 import {renderMapFrame,type MapFrame} from '../map';
-import {horizonWithPoint,paintPhotoPrint,paintPrintFilm,printGeometry,printThemes,PRINT_FILM_MS,type PrintOptions,type PrintPoint,type PrintShape,type PrintTone} from '../composition';
+import {horizonWithPoint,levelPrintHorizon,revealPrintHorizon,printHorizonReveal,paintPhotoPrint,paintPrintFilm,printFilmCardScale,printGeometry,printThemes,printVideoSpec,PRINT_FILM_MS,PRINT_FILM_HOLD_MS,type PrintOptions,type PrintShape,type PrintTone,type PrintVideoFps,type PrintVideoResolution,type PrintVideoSpec} from '../composition';
 import {Button,Field,Modal,Parameter,Select,Switch} from '../ui';
 import {saveBlob,useProject,useServices} from './context';
 import './PhotoPrint.css';
 
-const DEFAULT_HORIZON:PrintPoint[]=[[0,.56],[1,.56]];
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 function acquireFrame(canvas:HTMLCanvasElement){
   return new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('PNG 编码失败。')),'image/png'));
@@ -15,11 +14,11 @@ function videoTypes(){
   if(typeof MediaRecorder==='undefined'||!HTMLCanvasElement.prototype.captureStream)return [];
   return ['video/mp4;codecs=avc1.42001E','video/webm;codecs=vp8','video/webm;codecs=vp9'].filter(t=>MediaRecorder.isTypeSupported(t));
 }
-function recordPrint(canvas:HTMLCanvasElement, photoPrint:HTMLCanvasElement, format:string, signal:AbortSignal){
+function recordPrint(canvas:HTMLCanvasElement, photoPrint:HTMLCanvasElement, format:string, spec:PrintVideoSpec, signal:AbortSignal){
   return new Promise<Blob>((resolve,reject)=>{
-    const stream=canvas.captureStream(30);
+    const stream=canvas.captureStream(spec.fps);
     let recorder:MediaRecorder;
-    try {recorder=new MediaRecorder(stream,{mimeType:format,videoBitsPerSecond:5_000_000});}
+    try {recorder=new MediaRecorder(stream,{mimeType:format,videoBitsPerSecond:spec.bitrate});}
     catch(e){stream.getTracks().forEach(track=>track.stop());reject(e);return;}
     const chunks:Blob[]=[];let tick=0,timeout=0;
     const cleanup=()=>{cancelAnimationFrame(tick);clearTimeout(timeout);signal.removeEventListener('abort',abort);stream.getTracks().forEach(track=>track.stop());};
@@ -39,22 +38,23 @@ function recordPrint(canvas:HTMLCanvasElement, photoPrint:HTMLCanvasElement, for
   });
 }
 
-async function encodePrint(canvas:HTMLCanvasElement, card:HTMLCanvasElement, signal:AbortSignal, progress:(value:number)=>void):Promise<Blob|undefined>{
+async function encodePrint(canvas:HTMLCanvasElement, card:HTMLCanvasElement, spec:PrintVideoSpec, signal:AbortSignal, progress:(value:number)=>void):Promise<Blob|undefined>{
   if(typeof VideoEncoder==='undefined')return undefined;
   const {BufferTarget,CanvasSource,Mp4OutputFormat,WebMOutputFormat,Output,canEncodeVideo}=await import('mediabunny');
-  const fps=30, bitrate=4_000_000;
-  for(const codec of ['avc','vp8'] as const){
+  const {fps,bitrate,frames}=spec;
+  for(const codec of ['avc','vp9','vp8'] as const){
     signal.throwIfAborted();
-    if(!await canEncodeVideo(codec,{width:canvas.width,height:canvas.height,bitrate}))continue;
+    if(!await canEncodeVideo(codec,{width:canvas.width,height:canvas.height,bitrate,frameRate:fps}))continue;
     const target=new BufferTarget(), format=codec==='avc'?new Mp4OutputFormat({fastStart:'in-memory'}):new WebMOutputFormat();
     const output=new Output({target,format});
     try{
       const source=new CanvasSource(canvas,{codec,bitrate,keyFrameInterval:1,latencyMode:'quality'});
       output.addVideoTrack(source,{frameRate:fps});await output.start();
-      const frames=Math.round(PRINT_FILM_MS/1000*fps);
+      let rendered=-1;
       for(let i=0;i<frames;i++){
         signal.throwIfAborted();
-        paintPrintFilm(canvas,card,i/fps*1000);
+        const elapsed=Math.min(i/fps*1000,PRINT_FILM_HOLD_MS);
+        if(elapsed!==rendered){paintPrintFilm(canvas,card,elapsed);rendered=elapsed;}
         await source.add(i/fps,1/fps);
         if(i%12===0){progress(i/frames);await new Promise(resolve=>setTimeout(resolve,0));}
       }
@@ -68,10 +68,15 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   const {storage}=useServices(),project=useProject(), photos=project.library.photos;
   const [photoId,setPhotoId]=useState(photos.at(-1)?.id??'');
   const [photo,setPhoto]=useState<{id:string; image:ImageBitmap}>();
-  const [options,setOptions]=useState<PrintOptions>({title:'',subtitle:'',date:'',weather:'',tone:'gold',shape:'portrait',bearing:45,zoom:12,opacity:.74,feather:8,mode:'sky',horizon:DEFAULT_HORIZON,pin:true,cone:true,attribution:[]});
+  const [options,setOptions]=useState<PrintOptions>({title:'',subtitle:'',date:'',weather:'',tone:'gold',shape:'portrait',bearing:45,zoom:12,opacity:.88,feather:10,mode:'sky',horizon:levelPrintHorizon(),pin:true,cone:true,attribution:[]});
   const [lat,setLat]=useState(''),[lon,setLon]=useState(''),[mask,setMask]=useState(false),[paper,setPaper]=useState(true);
   const [map,setMap]=useState<{key:string;frame:MapFrame}>(),[error,setError]=useState(''),[status,setStatus]=useState(''),[retry,setRetry]=useState(0);
   const [recording,setRecording]=useState(false),[film,setFilm]=useState(false);
+  const [orientation,setOrientation]=useState<PrintShape>('portrait');
+  const [resolution,setResolution]=useState<PrintVideoResolution>('720');
+  const [fps,setFps]=useState<PrintVideoFps>(30);
+  const video=printVideoSpec(orientation,resolution,fps);
+  const movieAvailable=typeof VideoEncoder!=='undefined'||(video.canUseRecorder&&videoTypes().length>0);
   const incoming=useRef<number|null>(null);
   const importPhoto=()=>{incoming.current=photos.length;onImport();};
   useEffect(()=>{if(incoming.current!==null&&photos.length>incoming.current){incoming.current=null;setPhotoId(photos.at(-1)!.id);}},[photos]);
@@ -86,7 +91,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
     let cancelled=false, bitmap:ImageBitmap|undefined;
     setPhoto(undefined);setError('');
     setLat(coordinate?String(coordinate[1]):'');setLon(coordinate?String(coordinate[0]):'');
-    setOptions(o=>({...o,title:name,date,subtitle:'',weather:'',horizon:DEFAULT_HORIZON}));setFilm(false);setMask(false);
+    setOptions(o=>({...o,title:name,date,subtitle:'',weather:'',horizon:levelPrintHorizon()}));setFilm(false);setMask(false);
     if(assetId)void storage.assets.getAsset(assetId).then(async blob=>{
       if(!blob)throw new Error('无法读取原图，请重新导入。');
       if(cancelled)return;
@@ -136,7 +141,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   useEffect(()=>{
     if(!film||recording||!filmCanvas.current||!canExport)return;
     const output=filmCanvas.current, card=document.createElement('canvas');draw(card,1,true);
-    output.width=540;output.height=960;
+    output.width=orientation==='portrait'?450:800;output.height=orientation==='portrait'?800:450;
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){paintPrintFilm(output,card,PRINT_FILM_MS);return;}
     let id=0;const start=performance.now();
     const step=(time:number)=>{const elapsed=time-start;paintPrintFilm(output,card,elapsed%(PRINT_FILM_MS+650));id=requestAnimationFrame(step);};
@@ -154,21 +159,28 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   const fileTitle=options.title.trim()||'travel-print';
   const exportPhoto=async()=>{if(!canExport)return;try{const out=document.createElement('canvas');draw(out,2);saveBlob(await acquireFrame(out),`${fileTitle}-photo-map.png`);}catch(e){setError((e as Error).message);}};
   const exportMovie=async()=>{
-    const formats=videoTypes();if((!formats.length&&typeof VideoEncoder==='undefined')||!canExport||movieTask.current)return;
-    const abort=new AbortController();movieTask.current=abort;setRecording(true);setFilm(true);setStatus('正在生成 9:16 相纸视频…');
+    if(!movieAvailable||!canExport||movieTask.current)return;
+    const formats=video.canUseRecorder?videoTypes():[];
+    const abort=new AbortController();movieTask.current=abort;setRecording(true);setMask(false);setFilm(true);setError('');
+    const descriptor=`${video.width}×${video.height} / ${video.fps} fps`;
+    setStatus(`正在准备 ${descriptor}…`);
+    const out=document.createElement('canvas'),card=document.createElement('canvas');
     try{
-      const out=filmCanvas.current??document.createElement('canvas');out.width=720;out.height=1280;
-      const card=document.createElement('canvas');draw(card,1.25,true);
-      let blob=await encodePrint(out,card,abort.signal,value=>setStatus(`正在逐帧编码 · ${Math.round(value*100)}%`)),lastError:unknown;
-      if(!blob&&formats.length)setStatus('正在录制相纸视频，请保持标签页在前台…');
+      out.width=video.width;out.height=video.height;
+      draw(card,printFilmCardScale(shape,video),true);
+      const preview=filmCanvas.current;
+      if(preview){preview.width=orientation==='portrait'?450:800;preview.height=orientation==='portrait'?800:450;paintPrintFilm(preview,card,PRINT_FILM_HOLD_MS);}
+      let blob=await encodePrint(out,card,video,abort.signal,value=>setStatus(`正在逐帧编码 ${descriptor} · ${Math.round(value*100)}%`)),lastError:unknown;
+      let recorded=false;
+      if(!blob&&formats.length)setStatus('正在实时录制，请保持标签页在前台…');
       for(const format of blob?[]:formats){
-        try{blob=await recordPrint(out,card,format,abort.signal);break;}
+        try{blob=await recordPrint(out,card,format,video,abort.signal);recorded=true;break;}
         catch(e){lastError=e;if(abort.signal.aborted)throw e;}
       }
-      if(!blob)throw lastError??new Error('浏览器未生成视频。');
-      if(!abort.signal.aborted){saveBlob(blob,`${fileTitle}-print.${blob.type.startsWith('video/mp4')?'mp4':'webm'}`);setStatus('相纸视频已生成');}
+      if(!blob)throw lastError??new Error(`此浏览器无法按 ${descriptor} 编码；没有自动降级。请换支持该规格的浏览器，或手动选其他规格。`);
+      if(!abort.signal.aborted){saveBlob(blob,`${fileTitle}-${orientation}-${resolution}p${fps}${recorded?'-realtime':''}.${blob.type.startsWith('video/mp4')?'mp4':'webm'}`);setStatus(recorded?'视频已生成（实时录制，帧率取决于设备）。':`视频已生成 · ${descriptor}`);}
     }catch(e){if(!abort.signal.aborted){setStatus('');setError((e as Error).message);}}
-    finally{movieTask.current=null;if(!abort.signal.aborted)setRecording(false);}
+    finally{out.width=out.height=card.width=card.height=1;if(movieTask.current===abort){movieTask.current=null;if(!abort.signal.aborted)setRecording(false);}}
   };
   return <Modal title="地图相纸" wide onClose={onClose}>
     <div className="photo-print">
@@ -184,19 +196,26 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
           <div className="two-columns"><Field label="地名"><input value={options.title} maxLength={65} onChange={e=>set('title',e.target.value)}/></Field><Field label="地点副标题"><input value={options.subtitle} maxLength={80} onChange={e=>set('subtitle',e.target.value)}/></Field></div>
           <div className="two-columns"><Field label="纬度"><input inputMode="decimal" placeholder="例如 31.2304" value={lat} onChange={e=>setLat(e.target.value)}/></Field><Field label="经度"><input inputMode="decimal" placeholder="例如 121.4737" value={lon} onChange={e=>setLon(e.target.value)}/></Field></div>
           {photo&&!hasLocation&&<p className="help-text">没有有效定位。请填写 WGS84 经纬度，或在行程中给照片确认地点。</p>}
-          <div className="two-columns"><Select<PrintTone> label="地图风格" value={tone} onChange={v=>set('tone',v)} options={[{value:'gold',label:'暖金夜城'},{value:'ice',label:'冷白城市'},{value:'alpine',label:'蓝灰地形'}]}/><Select<PrintShape> label="相纸版式" value={shape} onChange={v=>{setOptions(o=>({...o,shape:v,horizon:DEFAULT_HORIZON}));}} options={[{value:'portrait',label:'竖幅相纸'},{value:'landscape',label:'横幅相纸'}]}/></div>
+          <div className="two-columns"><Select<PrintTone> label="地图风格" value={tone} onChange={v=>set('tone',v)} options={[{value:'gold',label:'暖金夜城'},{value:'ice',label:'冷白城市'},{value:'alpine',label:'蓝灰地形'}]}/><Select<PrintShape> label="相纸版式" value={shape} onChange={v=>{setOptions(o=>({...o,shape:v,horizon:levelPrintHorizon()}));}} options={[{value:'portrait',label:'竖幅相纸'},{value:'landscape',label:'横幅相纸'}]}/></div>
           <div className="two-columns"><Field label="日期"><input type="date" value={options.date} onChange={e=>set('date',e.target.value)}/></Field><Field label="天气（可选）"><input placeholder="例如 7°C · 晴" value={options.weather} maxLength={42} onChange={e=>set('weather',e.target.value)}/></Field></div>
           <Parameter label="地图缩放" value={zoom} onChange={v=>set('zoom',clamp(v,8,16))} min={8} max={16} step={.25}/>
           <Parameter label="叠加透明度" value={Math.round(options.opacity*100)} onChange={v=>set('opacity',v/100)} min={8} max={100} unit="%"/>
           <div className="two-columns"><Select label="叠加范围" value={options.mode} onChange={v=>{set('mode',v);setMask(false);}} options={[{value:'sky',label:'仅天空'},{value:'all',label:'整张照片'}]}/><Button aria-pressed={mask} disabled={!photo||options.mode!=='sky'} onClick={()=>{setFilm(false);setMask(!mask);}}>{mask?'完成描边':'描出天际线'}</Button></div>
-          {mask&&<><p className="help-text">按建筑/山脊边缘点选。地图留在线上方；左右边缘也可以点。</p><Button onClick={()=>set('horizon',DEFAULT_HORIZON)}>重置边界</Button></>}
+          {mask&&<><p className="help-text">按建筑/山脊边缘点选。地图留在线上方；左右边缘也可以点。</p><Button onClick={()=>set('horizon',levelPrintHorizon())}>重置边界</Button></>}
+          {options.mode==='sky'&&<Parameter label="地图覆盖高度" value={printHorizonReveal(options.horizon)} onChange={v=>set('horizon',revealPrintHorizon(options.horizon,v))} min={0} max={100} unit="%"/>}
           {options.mode==='sky'&&<Parameter label="边缘羽化" value={options.feather} onChange={v=>set('feather',v)} min={0} max={50} unit=" px"/>}
           <div className="two-columns"><Switch label="定位红点" checked={options.pin} onChange={v=>set('pin',v)}/><Switch label="拍摄方向扇形" checked={options.cone} onChange={v=>set('cone',v)} disabled={!options.pin}/></div>
           {options.pin&&options.cone&&<Parameter label="手动拍摄方向" value={options.bearing} onChange={v=>set('bearing',v)} min={0} max={359} unit="°"/>}
           <Switch label="PNG 保留相纸白边" checked={paper} onChange={setPaper}/>
+          <div className="photo-print-video-options">
+            <Select<PrintShape> label="视频方向" value={orientation} onChange={setOrientation} options={[{value:'portrait',label:'竖屏 9:16'},{value:'landscape',label:'横屏 16:9'}]}/>
+            <Select<PrintVideoResolution> label="视频分辨率" value={resolution} onChange={setResolution} options={[{value:'720',label:'720p'},{value:'1080',label:'1080p'},{value:'2160',label:'4K UHD'}]}/>
+            <Select label="视频帧率" value={String(fps) as '30'|'60'} onChange={v=>setFps(v==='60'?60:30)} options={[{value:'30',label:'30 fps'},{value:'60',label:'60 fps'}]}/>
+          </div>
+          <p className="help-text">视频输出 {video.width} × {video.height} · {fps} fps。方向与相纸版式独立。{!movieAvailable?'当前浏览器不支持选定规格。':''}</p>
         </fieldset>
-        <div className="photo-print-actions"><Button disabled={!canExport} onClick={()=>{setMask(false);setFilm(!film);}}>{film?'回到相纸':'预览出纸动画'}</Button><Button variant="primary" disabled={!canExport} onClick={()=>void exportPhoto()}>导出 PNG</Button><Button disabled={!canExport||(typeof VideoEncoder==='undefined'&&!videoTypes().length)} onClick={()=>void exportMovie()}>导出相纸视频</Button></div>
-        {status&&<p role="status" className="help-text">{status}</p>}{error&&<p role="alert" className="photo-print-error">{error} {hasLocation&&photo&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试地图</button>}</p>}
+        <div className="photo-print-actions"><Button disabled={!canExport} onClick={()=>{setMask(false);setFilm(!film);}}>{film?'回到相纸':'预览出纸动画'}</Button><Button variant="primary" disabled={!canExport} onClick={()=>void exportPhoto()}>导出 PNG</Button><Button disabled={!canExport||!movieAvailable} onClick={()=>void exportMovie()}>导出相纸视频</Button>{recording&&<Button onClick={()=>{movieTask.current?.abort();setRecording(false);setStatus('已取消视频导出');}}>取消导出</Button>}</div>
+        {status&&<p role="status" className="help-text">{status}</p>}{error&&<p role="alert" className="photo-print-error">{error} {hasLocation&&photo&&!frame&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试地图</button>}</p>}
       </section>
     </div>
   </Modal>;
