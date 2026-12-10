@@ -120,7 +120,7 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   const assetId=selected?.assetId;
   useEffect(()=>{
     let cancelled=false, bitmap:ImageBitmap|undefined;
-    setPhoto(undefined);setError('');
+    setPhoto(undefined);setError('');setMatteStatus('');setMatteError('');
     setLat(coordinate?String(coordinate[1]):'');setLon(coordinate?String(coordinate[0]):'');
     setOptions(o=>({...o,title:name,date,subtitle:'',weather:'',horizon:levelPrintHorizon()}));setFilm(false);setMask(false);
     if(assetId)void storage.assets.getAsset(assetId).then(async blob=>{
@@ -230,12 +230,12 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
           <div className="two-columns"><Select<PrintTone> label="地图风格" value={tone} onChange={v=>set('tone',v)} options={[{value:'gold',label:'暖金夜城'},{value:'ice',label:'冷白城市'},{value:'alpine',label:'蓝灰地形'}]}/><Select<PrintShape> label="相纸版式" value={shape} onChange={v=>{setOptions(o=>({...o,shape:v,horizon:levelPrintHorizon()}));}} options={[{value:'portrait',label:'竖幅相纸'},{value:'landscape',label:'横幅相纸'}]}/></div>
           <div className="two-columns"><Field label="日期"><input type="date" value={options.date} onChange={e=>set('date',e.target.value)}/></Field><Field label="天气（可选）"><input placeholder="例如 7°C · 晴" value={options.weather} maxLength={42} onChange={e=>set('weather',e.target.value)}/></Field></div>
           <Parameter label="地图缩放" value={zoom} onChange={v=>set('zoom',clamp(v,8,16))} min={8} max={16} step={.25}/>
-          <Parameter label="叠加透明度" value={Math.round(options.opacity*100)} onChange={v=>set('opacity',v/100)} min={8} max={100} unit="%"/>
+          <Parameter label={options.mode==='foreground'?'地图图层透明度':'叠加透明度'} value={Math.round(options.opacity*100)} onChange={v=>set('opacity',v/100)} min={8} max={100} unit="%"/>
           <div className="two-columns"><Select label="叠加范围" value={options.mode} onChange={v=>{set('mode',v);setMask(false);}} options={[{value:'foreground',label:'前景抠图，地图在后'},{value:'sky',label:'手动天际线'},{value:'all',label:'整张照片'}]}/><Button aria-pressed={mask} disabled={!photo||options.mode!=='sky'} onClick={()=>{setFilm(false);setMask(!mask);}}>{mask?'完成描边':'描出天际线'}</Button></div>
           {mask&&<><p className="help-text">按建筑/山脊边缘点选。地图留在线上方；左右边缘也可以点。</p><Button onClick={()=>set('horizon',levelPrintHorizon())}>重置边界</Button></>}
           {options.mode==='foreground'&&<Parameter label="前景主体占比" value={Math.round((options.foregroundHeight??.54)*100)} onChange={v=>set('foregroundHeight',v/100)} min={28} max={80} unit="%"/>}
-          {options.mode==='foreground'&&matteStatus&&<p aria-live="polite" className="help-text">{matteStatus}</p>}
-          {options.mode==='foreground'&&matteError&&<p className="photo-print-error" role="alert">{matteError} <button type="button" onClick={()=>setMatteRetry(n=>n+1)}>重试识别</button> <button type="button" onClick={()=>set('mode','sky')}>手动天际线</button></p>}
+          {options.mode==='foreground'&&hasLocation&&photo&&matteStatus&&<p aria-live="polite" className="help-text">{matteStatus}</p>}
+          {options.mode==='foreground'&&hasLocation&&photo&&matteError&&<p className="photo-print-error" role="alert">{matteError} <button type="button" onClick={()=>setMatteRetry(n=>n+1)}>重试识别</button> <button type="button" onClick={()=>set('mode','sky')}>手动天际线</button></p>}
           {options.mode==='sky'&&<Parameter label="地图覆盖高度" value={printHorizonReveal(options.horizon)} onChange={v=>set('horizon',revealPrintHorizon(options.horizon,v))} min={0} max={100} unit="%"/>}
           {options.mode==='sky'&&<Parameter label="边缘羽化" value={options.feather} onChange={v=>set('feather',v)} min={0} max={50} unit=" px"/>}
           <div className="two-columns"><Switch label="定位红点" checked={options.pin} onChange={v=>set('pin',v)}/><Switch label="拍摄方向扇形" checked={options.cone} onChange={v=>set('cone',v)} disabled={!options.pin}/></div>

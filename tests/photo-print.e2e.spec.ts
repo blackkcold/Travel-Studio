@@ -18,7 +18,7 @@ test('photo print from original GPS photo: skyline, real map, PNG and animated v
   // Compare pixels well away from the mask gradient and metadata.
   const sample=()=>preview.evaluate(node=>{
     const canvas=node as HTMLCanvasElement, ctx=canvas.getContext('2d')!;
-    const at=(y:number)=>Array.from(ctx.getImageData(Math.round(canvas.width*.28),Math.round(canvas.height*y),12,9).data);
+    const at=(y:number)=>Array.from(ctx.getImageData(Math.round(canvas.width*.19),Math.round(canvas.height*y),Math.round(canvas.width*.38),12).data);
     return {mapBand:at((44+1090*.645)/1320),foreground:at((44+1090*.90)/1320)};
   });
   await expect(tool.getByRole('slider',{name:'前景主体占比'})).toHaveValue('54');
