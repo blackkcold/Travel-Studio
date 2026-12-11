@@ -56,7 +56,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
   useEffect(()=>{
     if(!canvas.current)return;
     const element=canvas.current;
-    const repaint=()=>paintMomentCard(element,{...options,location:options.location.trim()||(showMap?automaticLocation:'')},[earlier,later],showMap?map:undefined,true);
+    const repaint=()=>paintMomentCard(element,{...options,location:options.location?.trim()||(showMap?automaticLocation:'')},[earlier,later],showMap?map:undefined,true);
     let cancelled=false;
     repaint();
     void document.fonts?.ready.then(()=>{if(!cancelled)repaint();});
@@ -101,7 +101,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
     try{
       await document.fonts?.load('500 32px "Noto Serif SC"',options.title||'同一个地方，两次见面');
       const output=document.createElement('canvas');output.width=l.w;output.height=l.h;
-      paintMomentCard(output,{...options,location:options.location.trim()||(showMap?automaticLocation:'')},[earlier,later],showMap?map:undefined);
+      paintMomentCard(output,{...options,location:options.location?.trim()||(showMap?automaticLocation:'')},[earlier,later],showMap?map:undefined);
       const blob=await new Promise<Blob>((resolve,reject)=>output.toBlob(b=>b?resolve(b):reject(new Error('PNG 生成失败，请重试。')),'image/png'));
       saveBlob(blob,(options.title.trim()||'同址双时刻')+'.png');
     }catch(e){setError(e instanceof Error?e.message:'PNG 生成失败。');}
