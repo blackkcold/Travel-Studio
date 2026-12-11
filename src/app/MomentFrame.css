@@ -1,0 +1,35 @@
+.moment-editor{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(270px,.85fr);gap:24px;color:#253d37}
+.moment-stage{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0;gap:10px;background:#e8e5da;padding:16px;border:1px solid #d0cec0;border-radius:12px}
+.moment-paper{position:relative;width:100%;line-height:0;box-shadow:0 5px 18px #233e392b}
+.moment-paper.portrait{max-width:310px}
+.moment-paper canvas{display:block;width:100%;height:100%}
+.moment-drag{position:absolute;cursor:ew-resize;touch-action:pan-y}
+.moment-reveal{width:min(100%,420px)}
+.moment-caption,.moment-intro,.moment-actions small{font-size:12px;line-height:1.6;color:#435951}
+.moment-caption{margin:0}
+.moment-controls{min-width:0;display:flex;flex-direction:column;gap:10px}
+.moment-intro{margin:0 0 3px}
+.moment-controls fieldset{border:1px solid #ced0c0;border-radius:9px;padding:8px 11px 11px;margin:0;min-width:0}
+.moment-controls legend{padding:0 5px;color:#3b5549;font-size:12px;font-weight:600;letter-spacing:.045em}
+.moment-source{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px;align-items:end}
+.moment-source+ .moment-source{margin-top:7px}
+.moment-source .field{margin:0}
+.moment-source select{max-width:100%;min-width:0}
+.moment-file-choice{display:flex;align-items:center;min-width:0;min-height:38px;position:relative;border:1px solid #c8c8b8;padding:6px 8px;border-radius:7px;font-size:11px;cursor:pointer}
+.moment-file-choice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.moment-file-choice input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.moment-file-choice:focus-within,.moment-editor button:focus-visible,.moment-editor input:focus-visible{outline:2px solid #515d84;outline-offset:2px}
+.moment-metadata{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.moment-metadata input{min-width:0}
+.moment-actions{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}
+.moment-controls .parameter{margin:6px 0}
+.moment-crops input[type=range],.moment-reveal input[type=range]{min-height:24px}
+.moment-error{color:#7b2e20;font-size:12px;margin:4px 0}
+.moment-export .primary{min-height:42px}
+@media(max-width:800px){
+ .moment-editor{grid-template-columns:minmax(0,1fr);gap:14px}
+ .moment-stage{padding:11px}
+ .moment-paper.portrait{max-width:245px}
+ .moment-controls{gap:9px}
+ .moment-drag{cursor:default}
+}
