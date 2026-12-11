@@ -1,5 +1,5 @@
 import { expect,test, type Page } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 async function fixture(page:Page,late:boolean){
  const uri=await page.evaluate(late=>{
   const c=document.createElement('canvas');c.width=900;c.height=720;const ctx=c.getContext('2d')!;
@@ -100,9 +100,9 @@ test('live photo check: fixed Shanghai map under a real pair; capture both layou
  expect(await area()).toEqual(before);
  const dl=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出对照 PNG'}).click();
  const png=await readFile((await(await dl).path())!);expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([1920,1080]);
- await info.attach('Shanghai-live-map-and-two-photos',{body:png,contentType:'image/png'});
+ await writeFile(info.outputPath('Shanghai-landscape-1920x1080.png'),png);
  await dialog.locator('canvas').scrollIntoViewIfNeeded();
- await info.attach('Shanghai-desktop',{body:await page.screenshot(),contentType:'image/png'});
+ await page.screenshot({path:info.outputPath('Shanghai-desktop.png')});
  await page.setViewportSize({width:390,height:844});
  await dialog.getByRole('button',{name:'竖幅 9:16'}).click();
  await dialog.getByRole('button',{name:'加入当前位置地图'}).click();
@@ -113,9 +113,9 @@ test('live photo check: fixed Shanghai map under a real pair; capture both layou
  const portraitDL=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出对照 PNG'}).click();
  const portrait=await readFile((await(await portraitDL).path())!);
  expect([portrait.readUInt32BE(16),portrait.readUInt32BE(20)]).toEqual([1080,1920]);
- await info.attach('Shanghai-portrait-live-map-and-two-photos',{body:portrait,contentType:'image/png'});
+ await writeFile(info.outputPath('Shanghai-portrait-1080x1920.png'),portrait);
  await mobile.scrollIntoViewIfNeeded();
- await info.attach('Shanghai-mobile-portrait',{body:await page.screenshot(),contentType:'image/png'});
+ await page.screenshot({path:info.outputPath('Shanghai-mobile-portrait.png')});
  await dialog.getByLabel('选择较晚照片文件').setInputFiles(await fixture(page,true));
  await expect(dialog.getByText('真实地图已加载',{exact:true})).toHaveCount(0);
  await expect(dialog.getByRole('button',{name:'加入当前位置地图'})).toBeEnabled();
