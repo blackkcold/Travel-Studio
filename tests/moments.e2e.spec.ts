@@ -105,6 +105,42 @@ test('live photo check: fixed Shanghai map under a real pair; capture both layou
  await info.attach('Shanghai-desktop',{body:await page.screenshot(),contentType:'image/png'});
  await page.setViewportSize({width:390,height:844});
  await dialog.getByRole('button',{name:'竖幅 9:16'}).click();
- const mobile=dialog.locator('canvas');await mobile.scrollIntoViewIfNeeded();
+ await dialog.getByRole('button',{name:'加入当前位置地图'}).click();
+ await expect(dialog.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45_000});
+ const mobile=dialog.locator('canvas');
+ const mapPixel=()=>mobile.evaluate(c=>Array.from((c as HTMLCanvasElement).getContext('2d')!.getImageData(130,1390,90,55).data));
+ const portraitMap=await mapPixel();await range.fill('70');expect(await mapPixel()).toEqual(portraitMap);
+ const portraitDL=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出对照 PNG'}).click();
+ const portrait=await readFile((await(await portraitDL).path())!);
+ expect([portrait.readUInt32BE(16),portrait.readUInt32BE(20)]).toEqual([1080,1920]);
+ await info.attach('Shanghai-portrait-live-map-and-two-photos',{body:portrait,contentType:'image/png'});
+ await mobile.scrollIntoViewIfNeeded();
  await info.attach('Shanghai-mobile-portrait',{body:await page.screenshot(),contentType:'image/png'});
+ await dialog.getByLabel('选择较晚照片文件').setInputFiles(await fixture(page,true));
+ await expect(dialog.getByText('真实地图已加载',{exact:true})).toHaveCount(0);
+ await expect(dialog.getByRole('button',{name:'加入当前位置地图'})).toBeEnabled();
+ await expect(dialog.getByLabel('地点文字（可留空）')).toHaveValue('中国 · 上海外滩');
 });
+
+test('replacing a source invalidates an in-flight map but retains user-written captions',async({page})=>{
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('https://tiles.openfreemap.org/**',async r=>{await gate;await r.abort().catch(()=>{});});
+ try{
+  await page.goto('./');
+  await page.getByRole('button',{name:'同址双时刻',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'同址双时刻'});
+  const early=dialog.getByLabel('选择较早照片文件'), late=dialog.getByLabel('选择较晚照片文件');
+  const before=await fixture(page,false), after=await fixture(page,true);
+  await early.setInputFiles(before);await late.setInputFiles(after);
+  await dialog.getByLabel('地点文字（可留空）').fill('保留的手写地点');
+  const map=dialog.getByRole('button',{name:'加入当前位置地图'});
+  await map.click();await expect(map).toBeDisabled();
+  await early.setInputFiles(after);
+  await expect(map).toBeEnabled();
+  release();await expect(dialog.getByLabel('地点文字（可留空）')).toHaveValue('保留的手写地点');
+  await expect(dialog.getByText('真实地图已加载',{exact:true})).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+ }finally{release();}
+});
+

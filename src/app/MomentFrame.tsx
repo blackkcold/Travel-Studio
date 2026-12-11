@@ -45,7 +45,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
   const [saved]=useState(()=>restore(key)),[options,setOptions]=useState(saved.options);
   const [inputs,setInputs]=useState<[InputPhoto,InputPhoto]>([{id:saved.ids[0]},{id:saved.ids[1]}]);
   const [editing,setEditing]=useState('a'),[error,setError]=useState(''),[mapError,setMapError]=useState(''),[loadingMap,setLoadingMap]=useState(false),[exporting,setExporting]=useState(false);
-  const [map,setMap]=useState<HTMLCanvasElement>();
+  const [map,setMap]=useState<HTMLCanvasElement>(),[automaticLocation,setAutomaticLocation]=useState('');
   const canvas=useRef<HTMLCanvasElement>(null),mapJob=useRef<AbortController|null>(null),drag=useRef<number|null>(null);
   const first=photos.find(p=>p.id===inputs[0].id),second=photos.find(p=>p.id===inputs[1].id);
   const earlier=useMomentImage(inputs[0],services.storage,first?.assetId,setError),later=useMomentImage(inputs[1],services.storage,second?.assetId,setError);
@@ -56,14 +56,17 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
   useEffect(()=>{
     if(!canvas.current)return;
     const element=canvas.current;
-    const repaint=()=>paintMomentCard(element,options,[earlier,later],showMap?map:undefined,true);
+    const repaint=()=>paintMomentCard(element,{...options,location:options.location.trim()||(showMap?automaticLocation:'')},[earlier,later],showMap?map:undefined,true);
     let cancelled=false;
     repaint();
     void document.fonts?.ready.then(()=>{if(!cancelled)repaint();});
     return ()=>{cancelled=true;};
-  },[options,earlier,later,map,showMap]);
+  },[options,earlier,later,map,showMap,automaticLocation]);
   const patch=(next:Partial<MomentOptions>)=>setOptions(o=>({...o,...next}));
+  const clearMap=()=>{const pending=mapJob.current;mapJob.current=null;pending?.abort();setMap(undefined);setAutomaticLocation('');setLoadingMap(false);setMapError('');patch({includeMap:false});};
   const select=(i:number,input:InputPhoto)=>{
+    if(!input.file&&!inputs[i].file&&input.id===inputs[i].id)return;
+    clearMap();
     setError('');setInputs(([a,b])=>i===0?[input,b]:[a,input]);
     setOptions(o=>({...o,crops:i===0?[centerMomentCrop(),o.crops[1]]:[o.crops[0],centerMomentCrop()]}));
   };
@@ -73,7 +76,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
     const b=e.currentTarget.getBoundingClientRect();
     patch({reveal:Math.max(0,Math.min(100,Math.round((e.clientX-b.left)/b.width*100)))});
   };
-  const setShape=(shape:MomentShape)=>{if(shape!==options.shape){mapJob.current?.abort();setMap(undefined);setMapError('');patch({shape,includeMap:false});}};
+  const setShape=(shape:MomentShape)=>{if(shape!==options.shape){clearMap();patch({shape});}};
   const addMap=async()=>{
     mapJob.current?.abort();const ctl=new AbortController();mapJob.current=ctl;
     setLoadingMap(true);setMapError('');
@@ -83,27 +86,28 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
     try{
       const frame=await services.renderMapFrame({camera:{...DEFAULT_CAMERA,center:confirmed?.coordinate??camera.center,zoom:confirmed?.coordinate?14:Math.max(11,Math.min(15,camera.zoom))},logicalWidth:l.folio.w,logicalHeight:l.split?l.folio.h-210:l.folio.h-110,showRoute:false,signal:ctl.signal,timeoutMs:30_000});
       try{
-        if(ctl.signal.aborted)return;
+        if(ctl.signal.aborted||mapJob.current!==ctl)return;
         const still=document.createElement('canvas');still.width=frame.canvas.width;still.height=frame.canvas.height;
         const ctx=still.getContext('2d');if(!ctx)throw new Error('无法保留地图画面。');
         ctx.drawImage(frame.canvas,0,0);setMap(still);
-        setOptions(o=>o.shape===shape?{...o,includeMap:true,location:o.location||confirmed?.name||''}:o);
+        setAutomaticLocation(confirmed?.name??'');
+        setOptions(o=>o.shape===shape?{...o,includeMap:true}:o);
       }finally{frame.dispose();}
-    }catch{if(!ctl.signal.aborted){setMap(undefined);patch({includeMap:false});setMapError('地图暂时没有加载成功。照片还在，可以重试或直接导出无地图版本。');}}
-    finally{if(mapJob.current===ctl)setLoadingMap(false);}
+    }catch{if(!ctl.signal.aborted&&mapJob.current===ctl){setMap(undefined);setAutomaticLocation('');patch({includeMap:false});setMapError('地图暂时没有加载成功。照片还在，可以重试或直接导出无地图版本。');}}
+    finally{if(mapJob.current===ctl){mapJob.current=null;setLoadingMap(false);}}
   };
   const download=async()=>{
     if(!earlier||!later||exporting)return;setExporting(true);setError('');
     try{
       await document.fonts?.load('500 32px "Noto Serif SC"',options.title||'同一个地方，两次见面');
       const output=document.createElement('canvas');output.width=l.w;output.height=l.h;
-      paintMomentCard(output,options,[earlier,later],showMap?map:undefined);
+      paintMomentCard(output,{...options,location:options.location.trim()||(showMap?automaticLocation:'')},[earlier,later],showMap?map:undefined);
       const blob=await new Promise<Blob>((resolve,reject)=>output.toBlob(b=>b?resolve(b):reject(new Error('PNG 生成失败，请重试。')),'image/png'));
       saveBlob(blob,(options.title.trim()||'同址双时刻')+'.png');
     }catch(e){setError(e instanceof Error?e.message:'PNG 生成失败。');}
     finally{setExporting(false);}
   };
-  const reset=()=>{mapJob.current?.abort();setMap(undefined);setMapError('');setError('');setEditing('a');setInputs([{id:''},{id:''}]);setOptions(defaultOptions());};
+  const reset=()=>{clearMap();setError('');setEditing('a');setInputs([{id:''},{id:''}]);setOptions(defaultOptions());};
   const locked=exporting;
   return <Modal title="同址双时刻" wide onClose={onClose}><div className="moment-editor">
     <section className="moment-stage" aria-label="相框预览">
@@ -138,8 +142,8 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
           <Field label="较早时刻"><input maxLength={28} value={options.before} onChange={e=>patch({before:e.target.value})} placeholder="例如：清晨"/></Field>
           <Field label="较晚时刻"><input maxLength={28} value={options.after} onChange={e=>patch({after:e.target.value})} placeholder="例如：入夜"/></Field>
         </div>
-        <Field label="地点文字（可留空）"><input maxLength={42} value={options.location} onChange={e=>patch({location:e.target.value})}/></Field>
-        <div className="moment-actions"><Button busy={loadingMap} onClick={showMap?()=>patch({includeMap:false}):()=>void addMap()}>{showMap?'移除地图':'加入当前位置地图'}</Button><small>{showMap?'真实地图已加载':'会请求地图服务，不发送照片。'}</small></div>
+        <Field label="地点文字（可留空）"><input maxLength={42} placeholder={showMap?automaticLocation:undefined} value={options.location} onChange={e=>patch({location:e.target.value})}/></Field>
+        <div className="moment-actions"><Button busy={loadingMap} onClick={showMap?clearMap:()=>void addMap()}>{showMap?'移除地图':'加入当前位置地图'}</Button><small>{showMap?'真实地图已加载':'会请求地图服务，不发送照片。'}</small></div>
         {mapError&&<p role="alert" className="moment-error">{mapError}</p>}
       </fieldset>
       {error&&<p role="alert" className="moment-error">{error}</p>}
@@ -148,3 +152,4 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
     </section>
   </div></Modal>;
 }
+
