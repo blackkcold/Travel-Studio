@@ -57,7 +57,10 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
     if(!canvas.current)return;
     const element=canvas.current;
     const repaint=()=>paintMomentCard(element,options,[earlier,later],showMap?map:undefined,true);
+    let cancelled=false;
     repaint();
+    void document.fonts?.ready.then(()=>{if(!cancelled)repaint();});
+    return ()=>{cancelled=true;};
   },[options,earlier,later,map,showMap]);
   const patch=(next:Partial<MomentOptions>)=>setOptions(o=>({...o,...next}));
   const select=(i:number,input:InputPhoto)=>{

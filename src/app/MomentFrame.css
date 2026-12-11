@@ -33,3 +33,5 @@
  .moment-controls{gap:9px}
  .moment-drag{cursor:default}
 }
+
+@media(max-width:420px){.bottom-toolbar:has([aria-label="同址双时刻"]) .surface-content{gap:0}.bottom-toolbar:has([aria-label="同址双时刻"]) .button{padding-inline:6px}}

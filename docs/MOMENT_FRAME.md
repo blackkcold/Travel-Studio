@@ -17,3 +17,5 @@
 ## 验收证据
 
 CI 的 moments 浏览器组从真实工具入口操作，并为桌面、移动以及两种尺寸输出附图。测试样片为原创几何城市示意图，用于准确核验擦拭和两张照片不同像素，不代表真实地点、不使用私人照片。检查坏文件、空态、键盘、裁切隔离、移动端拖动、恢复、清空和地图失败下的真实 PNG。实地图像及真实照片的视觉核验，以另行确认的浏览器样片为准。
+
+真实照片视觉核验使用上一项示例工作的固定归档：Wikimedia Commons 上公布为 CC0 的[日景](https://commons.wikimedia.org/wiki/File:Shanghai_skyline_from_the_bund.jpg)与[Hermann Luyken 夜景](https://commons.wikimedia.org/wiki/File:2014.11.15.190915_View_Night_Pudong_Bund_Shanghai.jpg)，仅用于验收，不打包进本功能。照片都是从外滩看浦东，不能据此宣称来自同一机位。

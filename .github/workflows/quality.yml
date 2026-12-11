@@ -63,9 +63,13 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install Pillow==13.0.0
         if: matrix.suite == 'photo'
-      - run: npx playwright test tests/${{ matrix.suite }}.e2e.spec.ts
+      - run: npx playwright test tests/${{ matrix.suite }}.e2e.spec.ts --grep-invert @live-visual
         env:
           TRAVEL_STRESS: ${{ matrix.suite == 'photo' && '1' || '0' }}
+      - name: Supplemental real-photo and map visual check
+        if: matrix.suite == 'moments'
+        continue-on-error: true
+        run: npx playwright test tests/moments.e2e.spec.ts --grep @live-visual --output=test-results/live-visual --reporter=list
       - uses: actions/upload-artifact@v4
         if: always()
         with:

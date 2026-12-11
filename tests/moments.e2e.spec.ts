@@ -66,3 +66,45 @@ test('mobile: native portrait, drag to reveal, clear; no false map on network fa
  await info.attach('portrait-png',{body:png,contentType:'image/png'});
  await dialog.getByRole('button',{name:'清空此相框'}).click();await expect(out).toBeDisabled();
 });
+
+test('live photo check: fixed Shanghai map under a real pair; capture both layouts @live-visual',async({page,request},info)=>{
+ test.setTimeout(180_000);
+ const assets=await Promise.all(['day','night'].map(async time=>{
+  const response=await request.get('https://raw.githubusercontent.com/blackkcold/Travel-Studio/2a55943311dbf9b61376b3205d6ebb584e8f1cf0/public/demo/bund-'+time+'.jpg',{timeout:15_000});
+  if(!response.ok())throw new Error('样片未能从固定归档读取。');
+  return {name:'bund-'+time+'.jpg',mimeType:'image/jpeg',buffer:await response.body()};
+ }));
+ await page.goto('./');
+ await page.locator('.welcome-card').getByRole('button',{name:'添加地点',exact:true}).click();
+ const place=page.getByRole('dialog',{name:'添加一站'});
+ await place.getByLabel('地点名称').fill('上海外滩');
+ await place.getByLabel('经度（WGS84）').fill('121.4892');
+ await place.getByLabel('纬度（WGS84）').fill('31.2401');
+ await place.getByRole('button',{name:'确认地点与到访'}).click();
+ await page.getByRole('button',{name:'同址双时刻',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'同址双时刻'});
+ await dialog.getByLabel('选择较早照片文件').setInputFiles(assets[0]);
+ await dialog.getByLabel('选择较晚照片文件').setInputFiles(assets[1]);
+ await dialog.getByLabel('作品标题').fill('上海 · 外滩昼夜');
+ await dialog.getByLabel('较早时刻').fill('日景');
+ await dialog.getByLabel('较晚时刻').fill('夜景');
+ await dialog.getByLabel('地点文字（可留空）').fill('中国 · 上海外滩');
+ await dialog.getByRole('button',{name:'横幅 16:9'}).click();
+ await dialog.getByRole('button',{name:'加入当前位置地图'}).click();
+ await expect(dialog.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45_000});
+ const area=()=>dialog.locator('canvas').evaluate(c=>{
+  const canvas=c as HTMLCanvasElement;return Array.from(canvas.getContext('2d')!.getImageData(1400,200,120,86).data);
+ });
+ const before=await area();
+ const range=dialog.getByRole('slider',{name:'擦拭两次时刻'});await range.fill('32');
+ expect(await area()).toEqual(before);
+ const dl=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出对照 PNG'}).click();
+ const png=await readFile((await(await dl).path())!);expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([1920,1080]);
+ await info.attach('Shanghai-live-map-and-two-photos',{body:png,contentType:'image/png'});
+ await dialog.locator('canvas').scrollIntoViewIfNeeded();
+ await info.attach('Shanghai-desktop',{body:await page.screenshot(),contentType:'image/png'});
+ await page.setViewportSize({width:390,height:844});
+ await dialog.getByRole('button',{name:'竖幅 9:16'}).click();
+ const mobile=dialog.locator('canvas');await mobile.scrollIntoViewIfNeeded();
+ await info.attach('Shanghai-mobile-portrait',{body:await page.screenshot(),contentType:'image/png'});
+});
