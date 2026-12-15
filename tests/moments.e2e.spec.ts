@@ -151,6 +151,9 @@ test('replacing a source invalidates an in-flight map but retains user-written c
 
 
 test('sequence: full shots, preview/export parity, playback and mode isolation',async({page})=>{
+ // Isolate the animation from unrelated atlas traffic. The separate live test owns actual tiles.
+ await page.route('https://tiles.openfreemap.org/**',route=>route.abort());
+ await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
  await page.goto('./');
  await page.getByRole('button',{name:'同址双时刻',exact:true}).click();
  const d=page.getByRole('dialog',{name:'同址双时刻'});
@@ -160,14 +163,28 @@ test('sequence: full shots, preview/export parity, playback and mode isolation',
  await expect(d.getByRole('button',{name:'播放序列'})).toBeEnabled();
  await expect(track).toHaveValue('50');
  await expect(d.locator('.moment-drag')).toHaveCount(0);
- const pixel=()=>canvas.evaluate(el=>Array.from((el as HTMLCanvasElement).getContext('2d')!.getImageData(100,10,1,1).data));
- await track.fill('0');await expect.poll(pixel).toEqual([233,171,123,255]);
- await track.fill('100');await expect.poll(pixel).toEqual([53,70,102,255]);
+ // Wait inside the page: on CPU-backed CI a single canvas readback can outlast an entire Node-side poll.
+ const endpoint=async(value:string,expected:number[])=>{
+  await track.fill(value);
+  await expect(track).toHaveValue(value);
+  await page.waitForFunction(rgb=>{
+   const el=document.querySelector<HTMLCanvasElement>('.moment-paper canvas')!;
+   const actual=el.getContext('2d')!.getImageData(100,10,1,1).data;
+   return rgb.every((n,i)=>actual[i]===n);
+  },expected);
+ };
+ await endpoint('0',[233,171,123,255]);
+ await endpoint('100',[53,70,102,255]);
+ // Advance real app RAF callbacks under a deterministic clock rather than racing the 5.4 s clip.
+ await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'));
  await d.getByRole('button',{name:'播放序列'}).click();
- await expect.poll(async()=>Number(await track.inputValue())).toBeLessThan(90);
+ await page.clock.runFor(80);
+ const moving=Number(await track.inputValue());
+ expect(moving).toBeGreaterThan(0);expect(moving).toBeLessThan(90);
  await d.getByRole('button',{name:'暂停序列'}).click();
  const stopped=await track.inputValue();
- await page.waitForTimeout(120);expect(await track.inputValue()).toBe(stopped);
+ await page.clock.runFor(160);expect(await track.inputValue()).toBe(stopped);
+ await page.clock.resume();
  await d.getByRole('button',{name:'回到双镜'}).click();await expect(track).toHaveValue('50');
  for(const name of ['竖幅 9:16','横幅 16:9']){
   await d.getByRole('button',{name}).click();
