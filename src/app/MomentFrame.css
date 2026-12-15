@@ -35,3 +35,5 @@
 }
 
 @media(max-width:420px){.bottom-toolbar:has([aria-label="同址双时刻"]) .surface-content{gap:0}.bottom-toolbar:has([aria-label="同址双时刻"]) .button{padding-inline:6px}}
+.moment-mode{border:0;padding:0;margin:0;min-width:0;width:min(100%,420px)}.moment-reveal .moment-actions{justify-content:center}
+.moment-grip{position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 1px 5px #0006;pointer-events:none}

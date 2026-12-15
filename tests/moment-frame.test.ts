@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { centerMomentCrop,momentCover,momentLayout,momentSeam } from '../src/composition';
+import { centerMomentCrop,momentCover,momentLayout,momentSeam,sequenceLayout } from '../src/composition';
 describe('same-place diptych geometry',()=>{
  it('composes each format natively and keeps photo and map separate',()=>{
   const a=momentLayout('portrait'),b=momentLayout('landscape');
@@ -26,4 +26,24 @@ describe('same-place diptych geometry',()=>{
   expect(momentSeam(b,130)).toBe(b.x+b.w);
   expect(momentSeam(b,50)).toBe(b.x+b.w/2);
  });
+});
+
+describe('two-shot sequence',()=>{
+ for(const shape of ['landscape','portrait'] as const)for(const map of [false,true]){
+  it(shape+' with map='+map+' keeps panels ordered and endpoints uncropped by neighboring panels',()=>{
+   const {w,h,split}=momentLayout(shape);
+   const start=sequenceLayout(shape,0,map),end=sequenceLayout(shape,100,map);
+   expect(start.shots[0]).toEqual({x:0,y:0,w,h});expect(end.shots[1]).toEqual({x:0,y:0,w,h});
+   for(let n=0;n<=100;n++){
+    const {shots:[a,b],map:m}=sequenceLayout(shape,n,map);
+    expect(a.x+a.w).toBeLessThanOrEqual(split?m.x:w);
+    expect(a.y+a.h).toBeLessThanOrEqual(split?h:m.y);
+    expect(m.x+m.w).toBeLessThanOrEqual(split?b.x:w);
+    expect(m.y+m.h).toBeLessThanOrEqual(split?h:b.y);
+    expect([b.x+b.w,b.y+b.h]).toEqual([w,h]);
+    if(!map)expect(m.w*m.h).toBe(0);
+   }
+   expect(sequenceLayout(shape,45,map)).toEqual(sequenceLayout(shape,56,map));
+  });
+ }
 });

@@ -2,16 +2,34 @@
 export type MomentShape = 'portrait' | 'landscape';
 export interface MomentCrop {x:number; y:number; zoom:number}
 export interface MomentBox {x:number; y:number; w:number; h:number}
+export type MomentMode = 'sequence'|'wipe';
 export interface MomentOptions {
+  mode:MomentMode; progress:number; confirmedMap?:boolean;
   shape:MomentShape; title:string; before:string; after:string; reveal:number;
   crops:[MomentCrop,MomentCrop]; location?:string; includeMap:boolean;
 }
 export const centerMomentCrop = ():MomentCrop => ({x:0,y:0,zoom:1});
 const limit=(x:number,lo:number,hi:number)=>Number.isFinite(x)?Math.max(lo,Math.min(hi,x)):lo;
-export function momentLayout(shape:MomentShape){
-  return shape==='portrait'
-    ? {w:1080,h:1920, photo:{x:64,y:188,w:952,h:1120}, folio:{x:64,y:1350,w:952,h:430}, split:false}
-    : {w:1920,h:1080, photo:{x:64,y:178,w:1270,h:774}, folio:{x:1366,y:178,w:490,h:774}, split:true};
+export function momentLayout(shape:MomentShape, includeMap=true){
+  const portrait=shape==='portrait',w=portrait?1080:1920,h=portrait?1920:1080;
+  const strip=includeMap?420:0;
+  const photo={x:0,y:0,w:w-(portrait?0:strip),h:h-(portrait?strip:0)};
+  const folio=portrait?{x:0,y:h-strip+8,w,h:Math.max(0,strip-8)}:{x:w-strip+8,y:0,w:Math.max(0,strip-8),h};
+  return {w,h,photo,folio,split:!portrait};
+}
+/** Two separately framed shots. Hold the central composition while passing through it. */
+export function sequenceLayout(shape:MomentShape,progress:number,includeMap:boolean){
+  const {w,h,split}=momentLayout(shape), length=split?w:h;
+  const t=limit(progress,0,100)/100;
+  const ease=(v:number)=>v*v*(3-2*v);
+  const midpoint=split ? .59 : .46;
+  const first=t<.42?1-(1-midpoint)*ease(t/.42):t>.58?midpoint*(1-ease((t-.58)/.42)):midpoint;
+  const aperture=Math.min(1,first/.18,(1-first)/.18);
+  const separator=Math.round(aperture*12);
+  const width=includeMap?Math.round((split?390:320)*aperture):0;
+  const a=Math.round((length-separator-width)*first),b=a+separator+width;
+  const box=(start:number,size:number)=>split?{x:start,y:0,w:size,h}:{x:0,y:start,w,h:size};
+  return {shots:[box(0,a),box(b,length-b)] as const, map:box(a+separator/2,width)};
 }
 export function momentCover(source:{width:number;height:number}, b:MomentBox, crop:MomentCrop):MomentBox {
   if(!(source.width>0&&source.height>0&&b.w>0&&b.h>0))throw new Error('照片尺寸无效。');
@@ -21,59 +39,67 @@ export function momentCover(source:{width:number;height:number}, b:MomentBox, cr
 }
 export function momentSeam(b:MomentBox, reveal:number){return b.x+b.w*limit(reveal,0,100)/100;}
 type Drawable = CanvasImageSource & {width:number;height:number};
-export function paintMomentCard(canvas:HTMLCanvasElement, options:MomentOptions, images:[Drawable|undefined,Drawable|undefined], map?:Drawable, preview=false){
-  const l=momentLayout(options.shape),{photo:p,folio:m}=l;
+export function paintMomentCard(canvas:HTMLCanvasElement, options:MomentOptions, images:[Drawable|undefined,Drawable|undefined], map?:Drawable){
+  const sequence=options.mode==='sequence', shown=!!map&&options.includeMap;
+  const l=momentLayout(options.shape,shown),{photo:p}=l;
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('浏览器无法创建相框画布。');
   ctx.setTransform(canvas.width/l.w,0,0,canvas.height/l.h,0,0);
-  const ink='#263d39', paper='#f7f1e5', muted='#42594f', copper='#a94d38';
-  const text=(value:string,x:number,y:number,size:number,color=ink,max?:number,font='Inter, "Noto Sans SC", sans-serif')=>{
-    ctx.fillStyle=color;ctx.font=`500 ${size}px ${font}`;
-    if(max===undefined)ctx.fillText(value,x,y);else ctx.fillText(value,x,y,max);
+  ctx.fillStyle='#111416';ctx.fillRect(0,0,l.w,l.h);
+  const clip=(b:MomentBox)=>{ctx.save();ctx.beginPath();ctx.rect(b.x,b.y,b.w,b.h);ctx.clip();};
+  const caption=(value:string,x:number,y:number,size:number,width:number)=>{
+    if(!value.trim()||width<100)return;
+    ctx.save();ctx.font='500 '+size+'px Inter, "Noto Sans SC", sans-serif';
+    ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=6;ctx.fillStyle='#fff';
+    let line=value.trim();
+    while(Array.from(line).length>1&&ctx.measureText(line).width>width)line=Array.from(line).slice(0,-1).join('');
+    if(line!==value.trim())line=Array.from(line).slice(0,-1).join('')+'…';
+    ctx.fillText(line,x,y,width);ctx.restore();
   };
-  const rect=(b:MomentBox,color:string)=>{ctx.fillStyle=color;ctx.fillRect(b.x,b.y,b.w,b.h);};
-  rect({x:0,y:0,w:l.w,h:l.h},paper);
-  text('T R A V E L   S T U D I O   /   F I E L D   N O T E',64,57,23,muted);
-  text(options.title.trim()||'同一个地方，两次见面',64,131,l.split?62:57,ink,l.w-128,'"Noto Serif SC", Georgia, serif');
-  rect({x:64,y:151,w:l.w-128,h:2},'#a4a192');
-  rect(p,'#e1dfd0');
+  const timeline=sequenceLayout(options.shape,options.progress,shown);
   const seam=momentSeam(p,options.reveal);
-  const regions:[MomentBox,MomentBox]=[{...p,w:seam-p.x},{...p,x:seam,w:p.x+p.w-seam}];
+  const regions=sequence?timeline.shots:[{...p,w:seam},{...p,x:seam,w:p.w-seam}];
+  const mapBox=sequence?timeline.map:l.folio;
+  const visibleMap=shown&&mapBox.w>0&&mapBox.h>0;
+  const hasLegend=!!(options.title.trim()||options.location?.trim()||visibleMap);
   regions.forEach((region,i)=>{
-    if(!region.w)return;
-    ctx.save();ctx.beginPath();ctx.rect(region.x,region.y,region.w,region.h);ctx.clip();
+    if(!region.w||!region.h)return;
+    clip(region);
     const img=images[i];
-    if(img){const d=momentCover(img,p,options.crops[i]);ctx.drawImage(img,d.x,d.y,d.w,d.h);}
-    else {rect(p,i?'#d0d6ce':'#dcd3bf');text(i?'02':'01',region.x+25,p.y+65,40,muted);}
+    if(img){
+      const d=momentCover(img,sequence?region:p,options.crops[i]);
+      ctx.drawImage(img,d.x,d.y,d.w,d.h);
+    }else{
+      ctx.fillStyle=i?'#1f2d37':'#344754';ctx.fillRect(region.x,region.y,region.w,region.h);
+      caption(i?'02   较晚照片':'01   较早照片',region.x+40,region.y+region.h/2,44,region.w-80);
+    }
+    const label=i?options.after:options.before;
+    if(label.trim()&&region.h>=140&&region.w>=240){
+      const grad=ctx.createLinearGradient(0,region.y,0,region.y+155);
+      grad.addColorStop(0,'rgba(0,0,0,.55)');grad.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=grad;ctx.fillRect(region.x,region.y,region.w,155);
+      caption(label,region.x+38,region.y+70,36,region.w-76);
+    }
     ctx.restore();
   });
-  if(seam>p.x&&seam<p.x+p.w){
-    rect({x:seam-1,y:p.y,w:2,h:p.h},paper);
-    if(preview){ctx.beginPath();ctx.arc(seam,p.y+p.h/2,20,0,Math.PI*2);ctx.fillStyle=paper;ctx.fill();}
+  if(!sequence&&seam>0&&seam<p.w){
+    ctx.fillStyle='#fff';ctx.fillRect(seam-1,0,2,p.h);
   }
-  const label=(value:string,b:MomentBox,right=false)=>{
-    if(b.w<140)return;
-    ctx.font='500 30px Inter, "Noto Sans SC", sans-serif';
-    const w=Math.min(b.w-24,ctx.measureText(value).width+38);
-    if(w<80)return;
-    const x=right?b.x+b.w-w-12:b.x+12;rect({x,y:p.y+p.h-65,w,h:50},'rgba(25,39,37,.86)');
-    text(value,x+15,p.y+p.h-31,30,'#fff9ed',w-30);
-  };
-  label(options.before||'01 · 较早',regions[0]);
-  label(options.after||'02 · 较晚',regions[1],true);
-  rect(m,'#e9e3d3');
-  const h=map?(l.split?m.h-210:m.h-110):0;
-  if(map){
-    const d={x:m.x,y:m.y,w:m.w,h};const img=momentCover(map,d,centerMomentCrop());
-    ctx.save();ctx.beginPath();ctx.rect(d.x,d.y,d.w,d.h);ctx.clip();ctx.drawImage(map,img.x,img.y,img.w,img.h);ctx.restore();
-    ctx.beginPath();ctx.arc(d.x+d.w/2,d.y+d.h/2,13,0,Math.PI*2);ctx.fillStyle=copper;ctx.fill();ctx.strokeStyle=paper;ctx.lineWidth=4;ctx.stroke();
+  if(map&&visibleMap){
+    clip(mapBox);
+    const d=momentCover(map,mapBox,centerMomentCrop());ctx.drawImage(map,d.x,d.y,d.w,d.h);
+    if(options.confirmedMap&&Math.min(mapBox.w,mapBox.h)>60){
+      ctx.beginPath();ctx.arc(mapBox.x+mapBox.w/2,mapBox.y+mapBox.h/2,11,0,Math.PI*2);
+      ctx.fillStyle='#d55529';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();
+    }
+    ctx.restore();
   }
-  const start=m.y+h;
-  text(map?'SAME PLACE / 地点索引':'SAME PLACE / 重访档案',m.x+25,start+(map?35:72),map?22:29,muted,m.w-50);
-  text(options.location?.trim()||(map?'使用旅行地图取景':'未附地点'),m.x+25,start+(map?75:143),map?34:50,ink,m.w-50,'"Noto Serif SC", Georgia, serif');
-  if(!map){
-    rect({x:m.x+25,y:start+174,w:m.w-50,h:2},'#a4a192');
-    text('01   '+(options.before||'较早'),m.x+25,start+223,30,muted,m.w-50);
-    text('02   '+(options.after||'较晚'),m.x+25,start+275,30,muted,m.w-50);
+  if(hasLegend){
+    const grad=ctx.createLinearGradient(0,l.h-235,0,l.h);
+    grad.addColorStop(0,'rgba(0,0,0,0)');grad.addColorStop(1,'rgba(0,0,0,.78)');
+    ctx.fillStyle=grad;ctx.fillRect(0,l.h-235,l.w,235);
+    const bottom=l.h-(visibleMap?76:44),loc=options.location?.trim()??'';
+    caption(options.title,38,bottom-(loc?50:0),47,l.w-76);
+    caption(loc,38,bottom,33,l.w-76);
+    if(visibleMap)caption((options.confirmedMap?'':'地图参考 · ')+'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors',38,l.h-25,23,l.w-76);
   }
-  text(map?'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors':'02 EXPOSURES  /  01 PLACE',64,l.h-49,23,muted,l.w-128);
 }

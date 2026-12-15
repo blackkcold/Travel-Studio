@@ -1,22 +1,24 @@
-# 同址双时刻 · 首周功能候选
+# 同址双时刻 · 双镜序列与擦拭对比
 
-## 场景和差异
+PR #4 开发候选，基线 3327ccc。应用包仍为 1.0.0；无新依赖，无项目格式或扩展 API 变更。此页不代表已发布。
 
-同一街角的清晨与入夜，或隔几年重回同一地点。地图相纸是把一张照片的前景和地图合成；本工具则把两张独立照片叠在同一画框，分别校正裁切，以横向分界揭开早晚，地图索引永远不跟着擦拭。没有自动识别、自动对齐或确认为同一地点的承诺。
+## 两种取景
 
-- [Pinterest 的编辑式页面网格](https://guide.pinterest.com/design/newspaper-format-in-word-processor/)：把图做成主要叙事区，地点索引承担第二层信息；不照搬报纸外观、素材或品牌。
-- [Knight Lab JuxtaposeJS 的 GitHub](https://github.com/NUKnightLab/juxtapose)：借鉴水平揭露，独立实现，不引入 MPL 代码。不同点是两张照片的独立满幅裁切、固定地图、原生横版与竖版成片。
-- [Polarsteps Travel Book](https://support.polarsteps.com/hc/en-us/articles/24005113311634-What-is-a-Travel-Book)：参考地点索引与成品联动，不照搬相册交互。
+从工具栏打开「同址双时刻」，选取两张项目照片，或临时加入本地 JPEG、PNG、WebP（每张上限 40 MB）。临时文件不写入项目。先选择取景方式，再分别选择较早、较晚照片，调整缩放与横纵偏移。
 
-## 使用与边界
+- **双镜序列**（默认）：不同机位分别构图。横版左右、竖版上下。点击播放或拖动序列进度：0 和 100 为独幅，42–58 为稳定双镜，点「回到双镜」直接回到 50。播放由用户触发，约 5.4 秒；系统开启减少动态效果时改为三帧切换。不虚构两幅画的连续关系。
+- **擦拭对比**：适合固定机位。用鼠标、触摸或方向键移动分界，按 Home / End 查看端点。两张照片全幅覆盖同一取景框，不会自动对齐；请先以不移动的地标手动校准。参考 [JuxtaposeJS](https://github.com/NUKnightLab/juxtapose) 的揭示交互，未采用外部实现。
 
-点工具栏「同址双时刻」。可从项目选两张照片，或临时选择 JPEG／PNG／WebP 本地文件。将滑块置于中间，分别调整照片缩放与偏移，让地标或天际线在接缝处对齐。录入两个时刻与地点标签，或明确加入真实地图。两张项目照片同属一个已确认地点时取该地点，否则取旅行地图当前中心。切换横竖或更换任意一张照片时会取消未完成的地图请求、清除旧地图与自动地点，不会改动手写地点；请按需重新加入。导出的 PNG 固定在点击时的擦拭位置；不是含交互的文件。
+标题、时刻和地点可不填。下方「导出对照 PNG」保存当前帧，尺寸为 1920×1080 或 1080×1920；不包含编辑手柄，不是视频。设置和项目照片引用保存在浏览器内的 v1 本地偏好；不保存临时原图和地图画面。旧配置若没有模式参数，默认进入双镜序列。
 
-相框设置和项目照片引用只在此浏览器保存；临时文件不写入项目，重开需重新选择。没有更改项目数据格式、扩展 API、安装包版本或已有相纸。地图请求会使用取景但不发送原图；加载失败不画假地图。渲染几何和 Canvas 装帧共享 M08，地图及照片仍由既有服务和资产端口提供。
+## 地图与隐私
 
-## 验收证据
+地图默认关闭。主动添加后仅请求底图服务，不发送照片。两张项目照片同属一个已确认地点时，橙点表示地点而非拍摄机位。缺少此关联时使用旅行地图当前取景，成片显示「地图参考」，不画定位点。视图中心不由手写地点文字决定。
 
-CI 的 moments 浏览器组从真实工具入口操作，并为桌面、移动以及两种尺寸输出附图。测试样片为原创几何城市示意图，用于准确核验擦拭和两张照片不同像素，不代表真实地点、不使用私人照片。检查坏文件、空态、键盘、裁切隔离、移动端拖动、恢复、清空和地图失败下的真实 PNG。实地图像及真实照片的视觉核验，以另行确认的浏览器样片为准。
+双镜取景时，地图在两幅之间展开，独幅端点不显示地图；擦拭时地图固定在右侧或底部。底图出现时保留署名。更换照片或横竖版会撤销旧地图与未完成请求，自动地点同步清除，手写地点保留。加载失败时可重试或导出无地图成片。
 
-真实照片视觉核验使用上一项示例工作的固定归档：Wikimedia Commons 上公布为 CC0 的[日景](https://commons.wikimedia.org/wiki/File:Shanghai_skyline_from_the_bund.jpg)与[Hermann Luyken 夜景](https://commons.wikimedia.org/wiki/File:2014.11.15.190915_View_Night_Pudong_Bund_Shanghai.jpg)，仅用于验收，不打包进本功能。照片都是从外滩看浦东，不能据此宣称来自同一机位。
+## 验证
 
+- npm run check、npm test 和 npm run build。M08 中的 sequenceLayout 负责时间轴几何，momentCover 负责独立裁切，paintMomentCard 同时用于预览和 PNG。手柄为 DOM 元素，PNG 直接从同尺寸画布生成。
+- npx playwright test tests/moments.e2e.spec.ts --grep-invert @live-visual：模拟图测试端点、播放/暂停、键盘、两种原生尺寸、预览和导出像素、空态、裁切、坏文件、恢复和地图失败。带 @live-visual 的真实底图检查另跑；不能用离线测试代替。
+- 真实取景压力样片：[外滩日景](https://commons.wikimedia.org/wiki/File:Shanghai_skyline_from_the_bund.jpg) 和 [Hermann Luyken 夜景](https://commons.wikimedia.org/wiki/File:2014.11.15.190915_View_Night_Pudong_Bund_Shanghai.jpg)（CC0，不同机位），[USGS Muir Inlet](https://www.usgs.gov/media/before-after/muir-and-riggs-glaciers-retreat-between-1941-2004) 和 [USGS Kīlauea](https://www.usgs.gov/media/before-after/recent-changes-kilauea-volcano)（公有领域）。原片不随本功能打包。这些样片用于编排验证，不等同于自动定位或自动配准。

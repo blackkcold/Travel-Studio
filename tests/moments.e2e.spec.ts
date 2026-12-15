@@ -23,6 +23,8 @@ test('desktop: import, compare endpoints, independent crop, PNG and settings res
  await dialog.getByLabel('选择较早照片文件').setInputFiles(await fixture(page,false));
  await dialog.getByLabel('选择较晚照片文件').setInputFiles(await fixture(page,true));
  await expect(out).toBeEnabled({timeout:30_000});
+ await expect(dialog.getByRole('slider',{name:'序列进度'})).toHaveValue('50');
+ await dialog.getByRole('button',{name:'擦拭对比'}).click();
  const range=dialog.getByRole('slider',{name:'擦拭两次时刻'});
  const pixel=()=>dialog.locator('canvas').evaluate(c=>Array.from((c as HTMLCanvasElement).getContext('2d')!.getImageData(540,400,1,1).data));
  await range.focus();await range.press('Home');await expect(range).toHaveValue('0');const late=await pixel();
@@ -53,6 +55,7 @@ test('mobile: native portrait, drag to reveal, clear; no false map on network fa
  await dialog.getByLabel('选择较晚照片文件').setInputFiles(await fixture(page,true));
  const out=dialog.getByRole('button',{name:'导出对照 PNG'});
  await expect(out).toBeEnabled({timeout:30_000});
+ await dialog.getByRole('button',{name:'擦拭对比'}).click();
  const layer=dialog.locator('.moment-drag');await layer.scrollIntoViewIfNeeded();
  const b=(await layer.boundingBox())!;
  await page.mouse.move(b.x+b.width*.45,b.y+b.height*.4);await page.mouse.down();await page.mouse.move(b.x+b.width*.67,b.y+b.height*.4);await page.mouse.up();
@@ -92,8 +95,10 @@ test('live photo check: fixed Shanghai map under a real pair; capture both layou
  await dialog.getByRole('button',{name:'横幅 16:9'}).click();
  await dialog.getByRole('button',{name:'加入当前位置地图'}).click();
  await expect(dialog.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45_000});
+ await expect(dialog.getByText(/地图参考：旅行地图当前取景/)).toBeVisible();
+ await dialog.getByRole('button',{name:'擦拭对比'}).click();
  const area=()=>dialog.locator('canvas').evaluate(c=>{
-  const canvas=c as HTMLCanvasElement;return Array.from(canvas.getContext('2d')!.getImageData(1400,200,120,86).data);
+  const canvas=c as HTMLCanvasElement;return Array.from(canvas.getContext('2d')!.getImageData(1550,200,120,86).data);
  });
  const before=await area();
  const range=dialog.getByRole('slider',{name:'擦拭两次时刻'});await range.fill('32');
@@ -108,7 +113,7 @@ test('live photo check: fixed Shanghai map under a real pair; capture both layou
  await dialog.getByRole('button',{name:'加入当前位置地图'}).click();
  await expect(dialog.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45_000});
  const mobile=dialog.locator('canvas');
- const mapPixel=()=>mobile.evaluate(c=>Array.from((c as HTMLCanvasElement).getContext('2d')!.getImageData(130,1390,90,55).data));
+ const mapPixel=()=>mobile.evaluate(c=>Array.from((c as HTMLCanvasElement).getContext('2d')!.getImageData(130,1590,90,55).data));
  const portraitMap=await mapPixel();await range.fill('70');expect(await mapPixel()).toEqual(portraitMap);
  const portraitDL=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出对照 PNG'}).click();
  const portrait=await readFile((await(await portraitDL).path())!);
@@ -144,3 +149,44 @@ test('replacing a source invalidates an in-flight map but retains user-written c
  }finally{release();}
 });
 
+
+test('sequence: full shots, preview/export parity, playback and mode isolation',async({page})=>{
+ await page.goto('./');
+ await page.getByRole('button',{name:'同址双时刻',exact:true}).click();
+ const d=page.getByRole('dialog',{name:'同址双时刻'});
+ await d.getByLabel('选择较早照片文件').setInputFiles(await fixture(page,false));
+ await d.getByLabel('选择较晚照片文件').setInputFiles(await fixture(page,true));
+ const track=d.getByRole('slider',{name:'序列进度'}),canvas=d.locator('canvas');
+ await expect(d.getByRole('button',{name:'播放序列'})).toBeEnabled();
+ await expect(track).toHaveValue('50');
+ await expect(d.locator('.moment-drag')).toHaveCount(0);
+ const pixel=()=>canvas.evaluate(el=>Array.from((el as HTMLCanvasElement).getContext('2d')!.getImageData(100,10,1,1).data));
+ await track.fill('0');await expect.poll(pixel).toEqual([233,171,123,255]);
+ await track.fill('100');await expect.poll(pixel).toEqual([53,70,102,255]);
+ await d.getByRole('button',{name:'播放序列'}).click();
+ await expect.poll(async()=>Number(await track.inputValue())).toBeLessThan(90);
+ await d.getByRole('button',{name:'暂停序列'}).click();
+ const stopped=await track.inputValue();
+ await page.waitForTimeout(120);expect(await track.inputValue()).toBe(stopped);
+ await d.getByRole('button',{name:'回到双镜'}).click();await expect(track).toHaveValue('50');
+ for(const name of ['竖幅 9:16','横幅 16:9']){
+  await d.getByRole('button',{name}).click();
+  const dl=page.waitForEvent('download');await d.getByRole('button',{name:'导出对照 PNG'}).click();
+  const png=await readFile((await(await dl).path())!);
+  const mismatch=await canvas.evaluate(async(node,encoded)=>{ const el=node as HTMLCanvasElement;
+    const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
+    const ref=document.createElement('canvas');ref.width=img.width;ref.height=img.height;
+    if(img.width!==el.width||img.height!==el.height)return -1;
+    const ctx=ref.getContext('2d')!;ctx.drawImage(img,0,0);
+    const a=ctx.getImageData(0,0,img.width,img.height).data,b=el.getContext('2d')!.getImageData(0,0,img.width,img.height).data;
+    let different=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])different++;
+    return different;
+  },png.toString('base64'));
+  expect(mismatch).toBe(0);
+ }
+ await track.fill('29');
+ await d.getByRole('button',{name:'擦拭对比'}).click();
+ await d.getByRole('slider',{name:'擦拭两次时刻'}).fill('74');
+ await d.getByRole('button',{name:'双镜序列'}).click();await expect(track).toHaveValue('29');
+ await d.getByRole('button',{name:'清空此相框'}).click();await expect(track).toHaveValue('50');
+});
