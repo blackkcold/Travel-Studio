@@ -367,6 +367,7 @@ test('A–B–A arrives in each canvas and exported PNG matches preview pixels',
     if(cfg.wide)await dialog.getByRole('button',{name:'横版',exact:true}).click();
     const button=dialog.getByRole('button',{name:'导出本页 PNG'});
     await expect(button).toBeEnabled();
+    await dialog.getByText('查看本页地点和日期',{exact:true}).click();
     await expect(dialog.locator('ol > li')).toHaveCount(3);
     await expect(dialog.locator('ol > li').first()).toContainText('已确认地点');
     await expect(dialog.locator('ol > li').last()).toContainText('已确认地点');

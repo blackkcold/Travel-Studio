@@ -70,7 +70,22 @@ export function ContactSheet({ journey, photos, title, onClose }: {
       if (stopped) return;
       const cols = wide ? 3 : 2, pad = wide ? 105 : 82, gap = wide ? 34 : 30;
       const tile = (width - 2 * pad - (cols - 1) * gap) / cols;
-      const step = wide ? 538 : 620, imageH = wide ? 427 : 501;
+      const step = wide ? 538 : 620, standardHeight = wide ? 427 : 501;
+      const contentWidth = width - 2 * pad;
+      const chart = rows.length <= 3 ? rows.map((_, i) => {
+        if (rows.length === 1) return { x: pad, y: 304, w: contentWidth, h: height - 583 };
+        if (wide && rows.length === 2) return { x: pad + i * (contentWidth + gap) / 2, y: 348, w: (contentWidth - gap) / 2, h: 956 };
+        if (wide) {
+          const large = Math.round(contentWidth * .59);
+          return i === 0 ? { x: pad, y: 304, w: large, h: 1068 }
+            : { x: pad + large + gap, y: 304 + (i - 1) * 592, w: contentWidth - large - gap, h: 476 };
+        }
+        if (i === 0) return { x: pad, y: 304, w: contentWidth, h: 853 };
+        if (rows.length === 2) return { x: pad, y: 1284, w: contentWidth, h: 735 };
+        return { x: pad + (i - 1) * (contentWidth + gap) / 2, y: 1320, w: (contentWidth - gap) / 2, h: 704 };
+      }) : rows.map((_, i) => ({
+        x: pad + (i % cols) * (tile + gap), y: 304 + Math.floor(i / cols) * step, w: tile, h: standardHeight,
+      }));
       ctx.fillStyle = '#f4efe4'; ctx.fillRect(0, 0, width, height);
       ctx.fillStyle = '#734215'; ctx.font = '600 26px monospace'; ctx.fillText('TRAVEL STUDIO  /  CONTACT SHEET', pad, 84);
       ctx.fillStyle = '#28251e'; ctx.font = '600 83px serif'; fittedText(ctx, title || '我的旅行', pad, 186, width - 2 * pad);
@@ -79,14 +94,13 @@ export function ContactSheet({ journey, photos, title, onClose }: {
       ctx.strokeStyle = '#b1a694'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(pad, 275); ctx.lineTo(width - pad, 275); ctx.stroke();
       for (const [i, row] of rows.entries()) {
-        const x = pad + (i % cols) * (tile + gap);
-        const y = 304 + Math.floor(i / cols) * step;
-        ctx.fillStyle = '#e4dac9'; ctx.fillRect(x, y, tile, imageH);
+        const { x, y, w: frameWidth, h: imageH } = chart[i];
+        ctx.fillStyle = '#e4dac9'; ctx.fillRect(x, y, frameWidth, imageH);
         const image = images[i];
         if (image) {
-          const scale = Math.min(tile / image.naturalWidth, imageH / image.naturalHeight);
+          const scale = Math.min(frameWidth / image.naturalWidth, imageH / image.naturalHeight);
           const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
-          ctx.drawImage(image, x + (tile - w) / 2, y + (imageH - h) / 2, w, h);
+          ctx.drawImage(image, x + (frameWidth - w) / 2, y + (imageH - h) / 2, w, h);
         } else {
           ctx.fillStyle = '#565147'; ctx.font = '30px sans-serif';
           ctx.fillText(row.assetId ? '照片不可用' : '未选照片', x + 26, y + 57);
@@ -94,7 +108,7 @@ export function ContactSheet({ journey, photos, title, onClose }: {
         ctx.fillStyle = '#734215'; ctx.font = '600 34px monospace';
         ctx.fillText(String(start + i + 1).padStart(2, '0'), x, y + imageH + 48);
         ctx.fillStyle = '#28251e'; ctx.font = '600 38px sans-serif';
-        fittedText(ctx, row.name, x + 82, y + imageH + 48, tile - 82);
+        fittedText(ctx, row.name, x + 82, y + imageH + 48, frameWidth - 82);
         ctx.fillStyle = '#565147'; ctx.font = '28px sans-serif';
         ctx.fillText(row.date, x + 82, y + imageH + 88);
       }
@@ -128,10 +142,10 @@ export function ContactSheet({ journey, photos, title, onClose }: {
         aria-label={'行程印相第 ' + (current + 1) + ' 页'} style={{visibility: ready ? 'visible' : 'hidden'}}>
         当前浏览器不支持印相预览。
       </canvas>
-      {ready && <ol className="contact-sheet-accessible" start={current * PAGE_SIZE + 1}>
+      {ready && <details className="contact-sheet-captions"><summary>查看本页地点和日期</summary><ol start={current * PAGE_SIZE + 1}>
         {entries.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row =>
           <li key={row.id}>{row.name}，{row.date}{row.assetId ? '' : '，未选照片'}</li>)}
-      </ol>}
+      </ol></details>}
       <div className="modal-actions contact-sheet-controls">
         <Button disabled={current === 0} onClick={() => { setReady(false); setPage(current - 1); }}>上一页</Button>
         <span>{current + 1} / {total}</span>
