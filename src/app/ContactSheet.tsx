@@ -90,7 +90,7 @@ export function ContactSheet({ journey, photos, title, onClose }: {
       ctx.fillStyle = '#734215'; ctx.font = '600 26px monospace'; ctx.fillText('TRAVEL STUDIO  /  CONTACT SHEET', pad, 84);
       ctx.fillStyle = '#28251e'; ctx.font = '600 83px serif'; fittedText(ctx, title || '我的旅行', pad, 186, width - 2 * pad);
       ctx.fillStyle = '#565147'; ctx.font = '32px sans-serif';
-      ctx.fillText('按行程排序 · ' + entries.length + ' 次到访', pad, 244);
+      ctx.fillText('按行程排序 · ' + entries.length + ' 条行程记录', pad, 244);
       ctx.strokeStyle = '#b1a694'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(pad, 275); ctx.lineTo(width - pad, 275); ctx.stroke();
       for (const [i, row] of rows.entries()) {
