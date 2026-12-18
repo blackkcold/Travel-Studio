@@ -385,3 +385,25 @@ test('A–B–A arrives in each canvas and exported PNG matches preview pixels',
     await expect(dialog).not.toBeVisible();
   }
 });
+
+test('monthly regression: a photo without GPS opens location confirmation without crashing',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  await page.setViewportSize({width:820,height:1180});
+  await page.route('https://tiles.openfreemap.org/**',request=>request.abort());
+  await importFromWelcome(page,[UNKNOWN_PHOTO]);
+  await expectCounts(page,1,0,1);
+  await page.getByRole('group',{name:'行程内容'}).getByRole('button',{name:'全部照片',exact:true}).click();
+  await page.locator('.candidate-row .photo-card').click();
+  const dialog=page.getByRole('dialog',{name:'为照片确认地点'});
+  const lng=dialog.getByLabel('经度（WGS84）'),lat=dialog.getByLabel('纬度（WGS84）');
+  await expect(lng).toHaveValue('');await expect(lat).toHaveValue('');
+  const save=dialog.getByRole('button',{name:'确认地点与到访'});
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('地点名称').fill('测试地点');
+  await lng.fill('135.7844');await lat.fill('34.9943');
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  await expectCounts(page,1,1,1);
+  expect(errors).toEqual([]);
+});
