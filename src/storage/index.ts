@@ -1,3 +1,4 @@
+import { spatialCache } from './spatial';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { zip, unzip, strToU8, strFromU8 } from 'fflate';
 import { assertValidProject, collectAssetReferences, migrateProject, newId, validateProject } from '../domain';
@@ -61,6 +62,7 @@ export async function createBrowserStore(name = 'travel-studio-v1'): Promise<Sto
       database.createObjectStore('workspace', { keyPath: 'projectId' });
     },
   });
+  const depth = spatialCache();
   const assets: AssetStore = {
     async putAsset(blob, metadata) {
       const record = await assetRecord(blob, metadata);
@@ -78,6 +80,7 @@ export async function createBrowserStore(name = 'travel-studio-v1'): Promise<Sto
       const roots = [...await db.getAll('projects'), ...(await db.getAll('revisions')).map(value => value.project)];
       if (roots.some(project => collectAssetReferences(project).has(id))) throw new Error('资源仍被已保存项目或恢复版本引用。');
       await db.delete('assets', id);
+      await depth.remove(id).catch(() => undefined);
     },
   };
   const projects: ProjectStore = {
@@ -387,3 +390,5 @@ export class DebouncedProjectSaver {
   }
   dispose(): void { if (this.timer) clearTimeout(this.timer); this.timer = undefined; }
 }
+
+export { spatialCache, type DepthField } from './spatial';

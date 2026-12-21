@@ -1,6 +1,6 @@
 /** M01 composition root: the only place that wires concrete storage and service adapters. */
 import { DocumentStore, createEmptyProject, createWorkspace, type WorkspaceState } from '../domain';
-import { createBrowserStore, exportProjectPackage, importProjectPackage, persistImportedPackage, recoverLatestProject, ProjectRecoveryError } from '../storage';
+import { spatialCache, createBrowserStore, exportProjectPackage, importProjectPackage, persistImportedPackage, recoverLatestProject, ProjectRecoveryError } from '../storage';
 import { importPhoto, processPhoto } from '../photo';
 import { PhotonProvider, PROVIDER_POLICIES, requestAIImage, requestAILocation } from '../providers';
 import { createMapController, renderMapFrame } from '../map';
@@ -9,6 +9,7 @@ import { ExtensionRegistry } from '../plugins';
 import { create } from 'zustand';
 import { installDesignManifest, resolveStyle, resolveTemplate } from '../design-packages';
 import type { ProjectDocument } from '../domain';
+import { SpatialQueue } from './spatial/queue';
 import { createSnapshotPersistence } from './snapshots';
 
 export interface UIState {
@@ -36,7 +37,10 @@ export async function bootstrap() {
   const beforeUnload=(e:BeforeUnloadEvent)=>{if(useUI.getState().saveState!=='saved'){e.preventDefault();}};window.addEventListener('beforeunload',beforeUnload);
   const geo=new PhotonProvider();
   const snapshots=createSnapshotPersistence(document,storage.assets);
-  const services={document,useUI,storage,geo,startupRecovery,policies:PROVIDER_POLICIES,createMapController,renderMapFrame,importPhoto,processPhoto,exportProjectPackage,importProjectPackage,persistImportedPackage,requestAIImage,requestAILocation,
+  const spatial=new SpatialQueue(storage.assets,spatialCache());
+  spatial.sync(project.library.photos);
+  document.subscribe(()=>spatial.sync(document.document.library.photos));
+  const services={spatial,document,useUI,storage,geo,startupRecovery,policies:PROVIDER_POLICIES,createMapController,renderMapFrame,importPhoto,processPhoto,exportProjectPackage,importProjectPackage,persistImportedPackage,requestAIImage,requestAILocation,
     isProjectRecoveryError:(value:unknown):value is ProjectRecoveryError=>value instanceof ProjectRecoveryError,
     scheduler:new TaskScheduler(),leases:new ResourceLeases(),extensions,restoreDesigns,
     snapshots,rendering:{getAsset:storage.assets.getAsset,renderMap:renderMapFrame,processPhoto,onMapFrame:async(...args:Parameters<typeof snapshots.onMapFrame>)=>{try{await snapshots.onMapFrame(...args);}catch(error){useUI.getState().setSaveState('error',undefined,error instanceof Error?error.message:'保存地图快照失败');}}},

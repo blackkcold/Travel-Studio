@@ -12,6 +12,13 @@ function art(templateId = 'card-split', photoCount = 3): ArtworkDocument {
 function solved(value: ArtworkDocument) { const proposal = solveLayout(value); expect(proposal.conflicts, `${value.templateId}: ${JSON.stringify(proposal.conflicts)}`).toEqual([]); return applyLayoutProposal(value, proposal); }
 
 describe('template and style coverage', () => {
+  it('keeps the original and art panels separate in a one-photo diptych without a map', () => {
+    const value = art('torn-art', 1); value.visibility.map = false;
+    const pair = solved(value).nodes.filter(node => node.kind === 'photo');
+    expect(pair).toHaveLength(2);
+    expect(pair[0].transform).not.toEqual(pair[1].transform);
+    for (const node of pair) expect(node.transform.width).toBeGreaterThan(0);
+  });
   it('contains exactly six families, twelve variants, six styles and two palettes per style', () => { expect(TEMPLATES).toHaveLength(12); expect(new Set(TEMPLATES.map(t => t.family)).size).toBe(6); expect(STYLES).toHaveLength(6); for (const style of STYLES) expect(style.palettes).toHaveLength(2); });
   it.each(TEMPLATES.map(t => [t.id]))('lays out %s with single, multiple and no photos', templateId => { for (const count of [0, 1, 3, 5]) { const result = solved(art(templateId, count)); expect(result.nodes.find(n => n.kind === 'map')?.visible).toBe(true); expect(result.nodes.some(n => n.kind === 'photo' && n.visible)).toBe(count > 0); expect(new Set(result.nodes.map(n => n.id)).size).toBe(result.nodes.length); } });
   it('solves all 36 family/style representatives without empty slots or illegal geometry', () => { const representatives = TEMPLATES.filter(t => t.variant === 1); for (const template of representatives) for (const style of STYLES) { const value = art(template.id, 3); value.styleId = style.id; value.paletteId = style.palettes[0].id; const result = solved(value); for (const node of result.nodes.filter(n => n.visible)) expect(Object.values(node.transform).every(Number.isFinite)).toBe(true); } });

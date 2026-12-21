@@ -1,0 +1,279 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowLeft, ArrowRight, Box, Check, ChevronLeft, Download, Eye, Film, ImagePlus, Images,
+  LayoutGrid, LoaderCircle, MapPin, Maximize, Minimize, Minus, Orbit, Pause, Play, Plus, RotateCcw,
+  Upload, X } from 'lucide-react';
+import type { PhotoRecord } from '../../domain';
+import { useAssetURL, useProject, useServices, saveBlob } from '../context';
+import { createStage, type Stage } from './stage';
+import { sampleCaptions, sampleIsland, sampleTitles } from './islands';
+import { DEPTH_URL } from './depthModel';
+import { stages } from './queue';
+import type { Look } from './renderer';
+import type { GaussianCloud } from './types';
+import './gallery.css';
+
+type Props={onClose:()=>void;onImport:(files:File[])=>Promise<void>;phase:string;notice:string;onMap:(id:string)=>void};
+type Panel='grid'|'export'|'queue';
+const looks:Record<Look,string>={natural:'原色',paint:'油彩',points:'星尘',cyan:'蓝晒'};
+const pad=(n:number)=>String(n).padStart(2,'0');
+const titleOf=(p:PhotoRecord)=>p.name.replace(/\.[^.]+$/,'')||p.name;
+const errorText=(e:unknown)=>e instanceof Error?e.message:'此操作未完成，请重试。';
+function Thumbnail({photo}:{photo:PhotoRecord}){
+  const url=useAssetURL(photo.thumbnailAssetId??photo.proxyAssetId);
+  return url?<img src={url} alt="" loading="lazy"/>:<span/>;
+}
+function png(canvas:HTMLCanvasElement){
+  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('无法生成图片。')),'image/png'));
+}
+
+export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Props){
+  const {spatial}=useServices(),{library}=useProject(),photos=library.photos;
+  const jobs=useSyncExternalStore(spatial.subscribe,spatial.snapshot);
+  const [sample,setSample]=useState(!photos.length),[index,setIndex]=useState(0);
+  const [panel,setPanel]=useState<Panel>(),[island,setIsland]=useState(false),[look,setLook]=useState<Look>('natural');
+  const [playing,setPlaying]=useState(false),[drift,setDrift]=useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [model,setModel]=useState<GaussianCloud>(),[error,setError]=useState(''),[gpuError,setGpuError]=useState('');
+  const [switching,setSwitching]=useState(false);
+  const [full,setFull]=useState(false),[saving,setSaving]=useState(''),[comparing,setComparing]=useState(false);
+  const [format,setFormat]=useState('auto'),[importing,setImporting]=useState(false);
+  const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null),stage=useRef<Stage>(undefined);
+  const picker=useRef<HTMLInputElement>(null),weights=useRef<HTMLInputElement>(null),abort=useRef<AbortController>(undefined);
+  const demo=sample||!photos.length,total=demo?sampleTitles.length:photos.length;
+  const n=Math.min(index,total-1),photo=demo?undefined:photos[n],id=photo?.assetId;
+  const place=photo?.placeId?library.places.find(p=>p.id===photo.placeId):undefined;
+  const location=place&&place.source!=='photo-gps'?place.name:undefined;
+  const title=photo?location||titleOf(photo):sampleTitles[n];
+  const status=id?jobs.get(id):undefined;
+  const ready=[...jobs.values()].filter(job=>job.stage==='ready').length;
+  const failures=[...jobs.values()].filter(job=>job.stage==='failed').length;
+  const pending=jobs.size-ready-failures,paused=spatial.isPaused();
+  const original=useAssetURL(photo?.proxyAssetId??id);
+  const selectedStyle=demo||island?'浮岛':'空间';
+  const busy=!!saving||importing;
+  const aspect=format==='auto'?(model?.camera?model.camera.width/model.camera.height:1):Number(format);
+  const move=(step:number)=>{
+    if(busy)return;
+    setIndex((n+total+step)%total);setError('');setComparing(false);
+  };
+  const open=(p?:Panel)=>{setPanel(panel===p?undefined:p);setError('');setPlaying(false);setComparing(false);};
+  const choose=(i:number,isSample:boolean)=>{
+    setSample(isSample);setIndex(i);setPanel(undefined);setError('');setComparing(false);
+  };
+  const close=()=>{abort.current?.abort();onClose();};
+
+  useEffect(()=>{
+    const root=dialog.current!;
+    root.showModal();
+    const changed=()=>setFull(document.fullscreenElement===root);
+    document.addEventListener('fullscreenchange',changed);
+    try{stage.current=createStage(canvas.current!,setGpuError);}
+    catch(e){setGpuError(errorText(e));}
+    return ()=>{
+      abort.current?.abort();stage.current?.destroy();document.removeEventListener('fullscreenchange',changed);
+      if(document.fullscreenElement===root)void document.exitFullscreen().catch(()=>{});
+      root.close();
+    };
+  },[]);
+  useEffect(()=>{stage.current?.drift(drift);},[drift]);
+  useEffect(()=>{stage.current?.style(look);},[look]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setSwitching(!!model&&!!photo&&status?.stage==='ready');
+    setModel(undefined);setError('');setComparing(false);
+    if(id)spatial.prioritize(id);
+    if(photo&&status?.stage!=='ready')return;
+    const load=async()=>{
+      try{
+        const result=photo?await spatial.scene(photo,island,controller.signal):sampleIsland(n);
+        if(controller.signal.aborted)return;
+        setModel(result);
+        stage.current?.set(result);
+      }catch(e){if(!controller.signal.aborted)setError(errorText(e));}
+      finally{if(!controller.signal.aborted)setSwitching(false);}
+    };
+    void load();
+    return ()=>controller.abort();
+    // Only a changed asset, geometry, or readiness should rebuild the GPU texture.
+  },[id,demo,n,island,status?.stage,spatial]);
+  useEffect(()=>{
+    if(!playing||panel||busy||total<2)return;
+    const timer=setTimeout(()=>setIndex((n+1)%total),model?7400:status?.stage==='failed'?2200:15000);
+    return ()=>clearTimeout(timer);
+  },[playing,panel,busy,n,total,model,status?.stage]);
+  function keyboard(e:React.KeyboardEvent){
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(saving)abort.current?.abort();else if(panel)setPanel(undefined);else if(comparing)setComparing(false);else close();
+      return;
+    }
+    if(busy||panel||['INPUT','SELECT'].includes((e.target as HTMLElement).tagName))return;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();const dir=e.key==='ArrowRight'?1:-1;
+      if(e.shiftKey)stage.current?.orbit(dir*.14,0);else move(dir);
+    }
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();stage.current?.orbit(0,e.key==='ArrowUp'?-.12:.12);}
+    if(e.key==='+'||e.key==='=')stage.current?.zoom(1.18);
+    if(e.key==='-')stage.current?.zoom(1/1.18);
+    if(e.key==='0')stage.current?.reset();
+    if(e.key===' '&&(e.target as HTMLElement).tagName!=='BUTTON'){e.preventDefault();setPlaying(!playing);}
+  }
+  async function add(files:File[]){
+    if(!files.length||busy)return;
+    const before=photos.length;
+    setPlaying(false);setPanel(undefined);setImporting(true);
+    try{
+      await onImport(files);
+      if(spatial.snapshot().size>before)choose(before,false);
+    }catch(e){setError(errorText(e));}
+    finally{setImporting(false);}
+  }
+  async function install(file:File){
+    setImporting(true);setError('');
+    try{await spatial.install(file);setPanel(undefined);}
+    catch(e){setError(errorText(e));}
+    finally{setImporting(false);}
+  }
+  async function output(kind:'model'|'still'|'video'){
+    if(!model||busy)return;
+    const controller=new AbortController();abort.current=controller;
+    const file=title+'-'+selectedStyle;
+    setSaving('正在准备导出');setError('');
+    let operation:ReturnType<Stage['beginExport']>|undefined;
+    try{
+      if(kind==='model'){
+        const {writeGaussianPly}=await import('./gaussianPly');
+        controller.signal.throwIfAborted();
+        saveBlob(writeGaussianPly(model),file+'.ply');
+      }else{
+        operation=stage.current!.beginExport();
+        const name=file+'-'+looks[look];
+        if(kind==='still'){
+          const w=Math.min(2560,Math.max(2,Math.round(2560*aspect))),h=Math.min(2560,Math.max(2,Math.round(2560/aspect)));
+          const image=await png(operation.render(w,h));
+          controller.signal.throwIfAborted();saveBlob(image,name+'.png');
+        }else{
+          const {spatialFilm}=await import('./film');
+          const result=await spatialFilm(operation.render,aspect,controller.signal,f=>setSaving('正在渲染运镜视频 · '+Math.round(f*100)+'%'));
+          controller.signal.throwIfAborted();saveBlob(result.blob,name+'.'+result.extension);
+        }
+      }
+      setPanel(undefined);
+    }catch(e){if(!controller.signal.aborted)setError(errorText(e));}
+    finally{operation?.finish();setSaving('');abort.current=undefined;}
+  }
+  const nav=(label:string,action:()=>void,icon:React.ReactNode,disabled=false,active?:boolean)=>
+    <button type="button" className="sg-icon" aria-label={label} title={label} onClick={action} disabled={disabled||busy} aria-pressed={active}>{icon}</button>;
+  return <dialog ref={dialog} className="sg" aria-label="空间相册" onKeyDown={keyboard}
+    onCancel={e=>{e.preventDefault();if(panel&&!busy)setPanel(undefined);else close();}}
+    onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();e.stopPropagation();void add(Array.from(e.dataTransfer.files));}}>
+    <input type="file" ref={picker} multiple hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic,.heif" data-testid="spatial-input"
+      onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value='';}}/>
+    <input type="file" ref={weights} hidden accept=".onnx" aria-label="选择本地深度模型"
+      onChange={e=>{const file=e.target.files?.[0];if(file)void install(file);e.target.value='';}}/>
+    <canvas ref={canvas} className="sg-view" tabIndex={0} aria-label="三维场景，拖动旋转，双指或滚轮缩放"
+      style={{visibility:(model||switching)&&!gpuError&&!comparing?'visible':'hidden'}}/>
+    {(comparing||!model&&!switching||gpuError)&&original&&<img className={'sg-original'+(comparing?' compare':'')} alt="原始照片" src={original}/>}
+    <div className="sg-ui" inert={!!panel||busy}>
+      <header>
+        <button className="sg-back" onClick={close} aria-label="返回工作台"><ChevronLeft/><Orbit/><span>Travel Studio</span></button>
+        <div className="sg-tools">
+          <button onClick={()=>open('queue')} className="sg-job" hidden={!photos.length} title="查看建模队列">
+            {pending&&!paused?<LoaderCircle size={15} className="spin"/>:<Box size={15}/>}
+            {paused?'已暂停':failures?failures+' 张异常':ready+' / '+photos.length}
+          </button>
+          {nav('导入照片',()=>picker.current?.click(),<ImagePlus/>)}
+          {document.fullscreenEnabled&&nav(full?'退出全屏':'全屏',()=>{void (full?document.exitFullscreen():dialog.current!.requestFullscreen()).catch(()=>setError('设备不支持全屏。'));},full?<Minimize/>:<Maximize/>)}
+          <button className="sg-all" onClick={()=>open('grid')} aria-label="全部场景"><LayoutGrid/><span>全部场景</span></button>
+          {nav('导出场景',()=>open('export'),<Download/>,!model)}
+        </div>
+      </header>
+      <div className="sg-looks" aria-label="场景风格" role="group">
+        {!demo&&<div className="sg-geometry">
+          <button aria-pressed={!island} onClick={()=>setIsland(false)}>空间</button>
+          <button aria-pressed={island} onClick={()=>setIsland(true)}>浮岛</button>
+        </div>}
+        {(Object.keys(looks) as Look[]).map(key=><button key={key} aria-pressed={look===key} onClick={()=>setLook(key)}>
+          <i className={'sg-pigment '+key}/>{looks[key]}
+        </button>)}
+      </div>
+      <div className="sg-camera">
+        {nav('放大场景',()=>stage.current?.zoom(1.2),<Plus/>)}
+        {nav('缩小场景',()=>stage.current?.zoom(1/1.2),<Minus/>)}
+        {nav('重置视角',()=>stage.current?.reset(),<RotateCcw/>)}
+        {nav('自动运镜',()=>setDrift(!drift),<Orbit/>,false,drift)}
+        {!demo&&nav('对比原图',()=>setComparing(!comparing),<Eye/>,!original,comparing)}
+      </div>
+      {(!model&&!switching||gpuError||comparing)&&<div className="sg-wait" role="status">
+        {comparing?<button onClick={()=>setComparing(false)}>原图 · 返回三维场景</button>
+          :gpuError?<p>{gpuError}</p>
+          :status?.stage==='failed'?<><p>{status.error}</p><button onClick={()=>open('queue')}>查看与重试</button></>
+          :error?<p>{error}</p>:<><LoaderCircle className="spin"/><p>{paused&&!model&&status?.stage!=='ready'?'已暂停建模':status&&status.stage!=='ready'?stages[status.stage]:'正在布置场景'}</p>
+          {paused&&<button onClick={()=>spatial.pause(false)}>继续建模</button>}</>}
+      </div>}
+      <footer>
+        <div className="sg-caption">
+          <div className="sg-number"><b>{pad(n+1)}</b><i/>{pad(total)} <span>{demo?'示例浮岛':selectedStyle+' · '+looks[look]}</span></div>
+          <h2 title={title}>{title}</h2>
+          <p>{photo?[location&&titleOf(photo),photo.time.value?.slice(0,10),model&&model.count.toLocaleString('zh-CN')+' 个高斯'].filter(Boolean).join(' · ')||'本地照片':sampleCaptions[n]}</p>
+        </div>
+        <div className="sg-nav">
+          {place?.coordinate&&photo?.visitId&&nav('回到拍摄地点',()=>onMap(photo.visitId!),<MapPin/>)}
+          {nav('上一幕',()=>move(-1),<ArrowLeft/>,total<2)}
+          <button className="sg-play" aria-label={playing?'暂停轮播':'自动轮播'} onClick={()=>setPlaying(!playing)} disabled={total<2}>
+            {playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}
+          </button>
+          {nav('下一幕',()=>move(1),<ArrowRight/>,total<2)}
+        </div>
+        <div className="sg-track" style={{'--count':Math.min(60,total)} as React.CSSProperties}>
+          {total<=60?Array.from({length:total},(_,i)=><button key={i} aria-label={'第 '+(i+1)+' 幕'} aria-current={n===i} onClick={()=>choose(i,demo)}/>)
+            :<input type="range" aria-label="选择场景" min="1" max={total} value={n+1} onChange={e=>choose(+e.target.value-1,demo)}/>}
+        </div>
+      </footer>
+      {demo&&<button className="sg-add" onClick={()=>photos.length?choose(0,false):picker.current?.click()}>
+        <ImagePlus/>{photos.length?'我的照片':'用我的照片建模'}
+      </button>}
+    </div>
+    {!panel&&(phase||importing||notice||error&&model)&&<div role="status" className="sg-notice">{phase||(importing?'处理中…':error||notice)}</div>}
+    {panel&&<div className="sg-shade" onClick={e=>{if(e.target===e.currentTarget&&!busy)setPanel(undefined);}}>
+      <section className={'sg-panel '+panel}>
+        <header><h2>{panel==='grid'?'全部场景':panel==='queue'?'本机建模':'导出场景'}</h2>
+          {nav('关闭面板',()=>setPanel(undefined),<X/>)}</header>
+        {panel==='grid'&&<>
+          <button className="sg-text" onClick={()=>picker.current?.click()}><ImagePlus/>导入照片</button>
+          {!!photos.length&&<div className="sg-grid">{photos.map((p,i)=><button key={p.id} onClick={()=>choose(i,false)} aria-current={!demo&&n===i}>
+            <Thumbnail photo={p}/><strong>{titleOf(p)}</strong><small>{stages[jobs.get(p.assetId)?.stage??'queued']}</small>
+          </button>)}</div>}
+          <h3>示例浮岛</h3><div className="sg-demos">{sampleTitles.map((t,i)=><button key={t} onClick={()=>choose(i,true)}><Orbit/>{t}</button>)}</div>
+        </>}
+        {panel==='queue'&&<>
+          <p>已建模 {ready} / {photos.length} 张。照片只在此设备处理。单图估计相对深度，遮挡区域可能不完整。</p>
+          <div className="sg-actions">
+            {!!pending&&<button onClick={()=>spatial.pause(!paused)}>{paused?'继续建模':'暂停建模'}</button>}
+            {!!failures&&<button onClick={()=>spatial.retry()}>重试失败项</button>}
+            <button disabled={busy||!!pending&&!paused} onClick={()=>weights.current?.click()}><Upload/>载入离线模型</button>
+          </div>
+          <p>首次自动获取 <a href={DEPTH_URL} target="_blank" rel="noreferrer">Depth Anything V2 Small · 27 MB</a>。如下载受限，可暂停后载入同版本 ONNX 文件。</p>
+          <div className="sg-list">{photos.map((p,i)=>{
+            const job=jobs.get(p.assetId);
+            return <button key={p.id} onClick={()=>choose(i,false)} disabled={busy}><Thumbnail photo={p}/><span>{titleOf(p)}<small>{job?.error||stages[job?.stage??'queued']}{job?.cached===false?' · 仅本次可用':''}</small></span>{job?.stage==='ready'&&<Check/>}</button>;
+          })}</div>
+        </>}
+        {panel==='export'&&<>
+          <p>{title} · {model?.count.toLocaleString('zh-CN')} 个高斯</p>
+          {saving?<div className="sg-actions"><span role="status">{saving}</span><button onClick={()=>abort.current?.abort()}>取消导出</button></div>:<>
+            <label>画幅 <select aria-label="空间导出画幅" value={format} onChange={e=>setFormat(e.target.value)}>
+              <option value="auto">跟随场景</option><option value={16/9}>横屏 16∶9</option><option value={9/16}>竖屏 9∶16</option><option value="1">方形 1∶1</option>
+            </select></label>
+            <div className="sg-outputs">
+              <button disabled={!!gpuError} onClick={()=>void output('still')}><Images/>保存画面<small>PNG · 2560 px</small></button>
+              <button disabled={!!gpuError} onClick={()=>void output('video')}><Film/>运镜视频<small>6 秒 · 24 fps</small></button>
+              <button onClick={()=>void output('model')}><Box/>高斯模型<small>3DGS · PLY</small></button>
+            </div>
+            <p>图片和视频保留当前风格，按所选画幅重新取景。PLY 保存当前几何与原始高斯颜色，不含屏幕滤镜和 EXIF。</p>
+          </>}
+        </>}
+        {error&&<p role="alert">{error}</p>}
+      </section>
+    </div>}
+  </dialog>;
+}

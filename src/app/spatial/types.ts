@@ -1,0 +1,12 @@
+/** Camera-space Gaussians in OpenCV axes (+X right, +Y down, +Z forward).
+ * Scales are one standard deviation; quaternion order is wxyz. */
+export interface GaussianCloud {
+  count: number;
+  sourceCount: number;
+  positions: Float32Array;
+  colors: Float32Array; // unpremultiplied sRGB + opacity, 0..1
+  scales: Float32Array;
+  rotations: Float32Array;
+  relief?: boolean; // Photo-derived miniature, with a limited viewing angle.
+  camera?: { width: number; height: number; fx: number; fy: number; cx: number; cy: number };
+}

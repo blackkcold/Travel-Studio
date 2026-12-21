@@ -1,0 +1,126 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { DEPTH_FILENAME, DEPTH_URL } from '../src/app/spatial/depthModel';
+import { readGaussianPly } from '../src/app/spatial/gaussianPly';
+import { GPS_PHOTOS, UNKNOWN_PHOTO, importFromWelcome, observeNetwork } from './helpers/app';
+
+const localModel = '**/models/' + DEPTH_FILENAME;
+const gallery = (page: Page) => page.getByRole('dialog', { name: '空间相册' });
+const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true });
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('https://**/*', route => route.abort('internetdisconnected'));
+});
+
+async function exportModel(page: Page) {
+  const root = gallery(page);
+  await button(root, '导出场景').click();
+  const download = page.waitForEvent('download');
+  await root.getByRole('button', { name: /高斯模型/ }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.ply$/);
+  const bytes = await readFile(await file.path());
+  const cloud = await readGaussianPly(new Blob([Uint8Array.from(bytes)]), 4096);
+  expect(cloud.sourceCount).toBeGreaterThan(10000);
+  const z = cloud.positions.filter((_, i) => i % 3 === 2);
+  expect(Math.max(...z) - Math.min(...z)).toBeGreaterThan(.01);
+  return cloud;
+}
+
+test('preview two islands, change the rendered style and export real Gaussian geometry', async ({ page }) => {
+  const network = observeNetwork(page);
+  await page.goto('./');
+  await button(page, '预览 3D 浮岛').click();
+  const root = gallery(page);
+  await expect(root.getByRole('heading', { name: '风过金丘' })).toBeVisible();
+  await expect(root.locator('canvas')).toBeVisible();
+  await button(root, '下一幕').click();
+  await expect(root.getByRole('heading', { name: '鲸湾灯塔' })).toBeVisible();
+  await expect(root.locator('canvas')).toBeVisible();
+  for (const name of ['油彩', '星尘', '蓝晒']) {
+    const style = button(root, name);
+    await style.click();
+    await expect(style).toHaveAttribute('aria-pressed', 'true');
+  }
+  // Verify that the selected look reached the WebGL program even with motion disabled.
+  await expect.poll(() => root.locator('canvas').evaluate(canvas => {
+    const gl = (canvas as HTMLCanvasElement).getContext('webgl2')!;
+    const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    const location = program && gl.getUniformLocation(program, 'look');
+    return location ? gl.getUniform(program, location) : null;
+  }), { timeout: 30000 }).toBe(3);
+  await button(root, '放大场景').click();
+  await button(root, '重置视角').click();
+  expect((await exportModel(page)).camera).toBeUndefined();
+  await root.locator('canvas').press('ArrowLeft');
+  await expect(root.getByRole('heading', { name: '风过金丘' })).toBeVisible();
+  await button(root, '返回工作台').click();
+  await expect(page.locator('.welcome-card')).toBeVisible();
+  expect(network.errors).toEqual([]);
+  expect(network.writes).toEqual([]);
+});
+
+test('a failed offline download leaves the original usable and can be retried', async ({ page }) => {
+  let attempts = 0;
+  await page.route(localModel, route => route.fulfill({ status: 404 }));
+  await page.route(DEPTH_URL, route => { attempts++; return route.abort('internetdisconnected'); });
+  await importFromWelcome(page, [UNKNOWN_PHOTO]);
+  await button(page, '空间相册').click();
+  const root = gallery(page);
+  await expect(button(root, '查看与重试')).toBeVisible({ timeout: 30000 });
+  expect(attempts).toBe(1);
+  await expect(root.getByRole('img', { name: '原始照片' })).toBeVisible();
+  await expect(button(root, '导出场景')).toBeDisabled();
+  await button(root, '查看与重试').click();
+  await button(root, '重试失败项').click();
+  await expect.poll(() => attempts, { timeout: 30000 }).toBe(2);
+  await expect(button(root, '重试失败项')).toBeVisible();
+  await expect(button(root, '载入离线模型')).toBeEnabled();
+});
+
+test('automatic photo reconstruction, original comparison, PLY and offline cache recovery', async ({ page }) => {
+  const weights = process.env.TRAVEL_DEPTH_MODEL;
+  test.skip(!weights, 'Set TRAVEL_DEPTH_MODEL to the pinned local quantized ONNX file.');
+  const network = observeNetwork(page);
+  let requests = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(localModel, async route => {
+    requests++;
+    await gate;
+    await route.fulfill({ path: weights!, contentType: 'application/octet-stream' });
+  });
+  await importFromWelcome(page, [UNKNOWN_PHOTO, GPS_PHOTOS[0]]);
+  // Inference starts at import time, without first opening the gallery.
+  await expect.poll(() => requests, { timeout: 30000 }).toBe(1);
+  await button(page, '空间相册').click();
+  const root = gallery(page);
+  await expect(root.getByTitle('查看建模队列')).toHaveText('0 / 2');
+  release();
+  await expect(root.getByTitle('查看建模队列')).toHaveText('2 / 2', { timeout: 120000 });
+  await expect(root.getByRole('heading', { name: 'synthetic-no-location' })).toBeVisible();
+  await expect(button(root, '回到拍摄地点')).toHaveCount(0);
+  await expect(root.locator('canvas')).toBeVisible();
+  await button(root, '对比原图').click();
+  await expect(root.getByRole('img', { name: '原始照片' })).toBeVisible();
+  await button(root, '原图 · 返回三维场景').click();
+  await expect(root.locator('canvas')).toBeVisible();
+  expect((await exportModel(page)).camera).toBeDefined();
+  await button(root, '浮岛').click();
+  await expect(root.locator('.sg-caption')).toContainText('浮岛');
+  expect((await exportModel(page)).camera).toBeUndefined();
+  await button(root, '下一幕').click();
+  await expect(button(root, '回到拍摄地点')).toBeVisible();
+  await expect(root.locator('canvas')).toBeVisible();
+  // Remove only model weights. Restoring two depth fields should not need inference.
+  await page.evaluate(async () => { await caches.delete('travel-studio-depth-v1'); });
+  await page.reload();
+  await button(page, '空间相册').click();
+  await expect(root.getByTitle('查看建模队列')).toHaveText('2 / 2', { timeout: 30000 });
+  await expect(root.locator('canvas')).toBeVisible();
+  expect(requests).toBe(1);
+  expect(network.errors).toEqual([]);
+  expect(network.writes).toEqual([]);
+});

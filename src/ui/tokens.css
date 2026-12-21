@@ -1,1 +1,23 @@
-:root{--ink:#3f4a3b;--muted:#59664f;--accent:#7652a8;--surface-light:rgba(249,249,244,.79);--surface-read:rgba(249,250,245,.91);--surface-focus:rgba(250,251,246,.98);--corner-radius:24px;--corner-smoothing:.7;--duration:180ms;--font-ui:Inter,"Noto Sans SC",system-ui,sans-serif}
+:root {
+  color-scheme: dark;
+  --ink: #f6f3e9;
+  --muted: #b5c0cd;
+  --accent: #f2d398;
+  --control-ink: #181c23;
+  --night: #0c121d;
+  --panel: #141e2b;
+  --surface-light: rgb(12 19 30 / 86%);
+  --surface-read: rgb(17 26 39 / 94%);
+  --surface-focus: rgb(19 29 43 / 98%);
+  --line: rgb(213 226 245 / 14%);
+  --inset: rgb(200 221 243 / 7%);
+  --hover: rgb(200 221 243 / 13%);
+  --selected: rgb(239 203 135 / 15%);
+  --success: #9adebf;
+  --error: #ffac9b;
+  --corner-radius: 24px;
+  --corner-smoothing: .7;
+  --duration: 180ms;
+  --font-ui: Inter, "Noto Sans SC", system-ui, sans-serif;
+  --font-title: Georgia, "Noto Serif SC", serif;
+}
