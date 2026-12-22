@@ -41,7 +41,7 @@ export function craftScene(
   )
     throw new Error('照片与深度数据不匹配。');
   if (!data.some((v, i) => i % 4 === 3 && v > 0)) return new Cloud(0).finish();
-  const capacity = id === 'fan' ? 184000 : id === 'globe' ? 205000 : 215000;
+  const capacity = id === 'fan' ? 184000 : id === 'globe' ? 214900 : 215000;
   const cloud = new Cloud(capacity);
   let state = 2603;
   const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
@@ -345,21 +345,36 @@ export function craftScene(
       }
     // Ornamental plinth of blue enamel turned on a lathe.
     for (let j = 0; j < 108; j++)
-      for (let i = 0; i < 370; i++) {
-        const a = PI * ((i + 0.5) / 370 - 0.5),
+      for (let i = 0; i < 390; i++) {
+        const a = tau * ((i + 0.5) / 390 - 0.5),
           t = j / 107;
         const lip = bell((t - 0.067) / 0.045) + bell((t - 0.878) / 0.061);
         const r = 0.549 + 0.036 * t + 0.055 * lip - 0.048 * sin(PI * t);
         const x = r * sin(a),
           y = 0.391 + 0.377 * t + 0.1 * cos(a),
           z = -r * cos(a) - 0.069;
-        const light = 0.18 + 0.63 * bell((a + 0.73) / 0.26) + 0.49 * bell((a - 0.94) / 0.22) + 0.22 * cos(a * 3.1) ** 2;
+        const light = 0.18 + 0.63 * bell((a + 0.73) / 0.26) + 0.49 * bell((a - 0.94) / 0.22)
+          + 0.22 * cos(a * 3.1) ** 2 + 0.34 * bell((abs(a) - 2.33) / 0.23);
         const brass = lip > 0.4 || j === 20 || j === 76 || t > 0.968;
         let c = brass ? tint(gold, 0.36 + 1.23 * light) : tint(hex(0x1d4560), 0.45 + light + 0.12 * cos(a * 98));
         if (j >= 34 && j < 62 && abs(abs(j - 48) - 10 * abs(sin(a * 16))) < 0.88) c = tint(gold, 0.45 + light);
         if (abs(j - 48) < 2 && abs(cos(a * 16)) < 0.13) c = glint;
-        dot(x, y, z, c, 0.005, 0.004, 0, 0.99, 0.005);
+        dot(x, y, z, c, 0.006, 0.004, 0, 0.99, 0.006);
       }
+    // Close the underside and the seat of the globe for top and bottom views.
+    // Use world coordinates so that no artificial perspective seam opens up.
+    for (let i = 0; i < 1650; i++) {
+      const a = i * 2.39996323, u = sqrt((i + 0.5) / 1650);
+      const x = u * sin(a), z = -u * cos(a);
+      cloud.add(x * 0.56, 0.743, z * 0.56 - 0.068, ...tint(ink, 0.86 + 0.15 * cos(u * 82)), 0.98, 0.02, 0.0035, 0.02);
+      cloud.add(x * 0.53, 0.463, z * 0.53 - 0.068, ...blend(frostBlue, snow, 1 - u), 0.94, 0.02, 0.005, 0.02);
+    }
+    // A faint closed glass shell keeps a readable silhouette from the side.
+    for (let i = 0; i < 4800; i++) {
+      const y = 1.8 * (i + 0.5) / 4800 - 1, a = i * 2.39996323;
+      const r = R * sqrt(1 - y * y);
+      cloud.add(r * cos(a), cy + y * R, r * sin(a) - 0.166, ...frostBlue, 0.027, 0.025, 0.025, 0.025);
+    }
     // Three strata of flakes. Thick foreground crystals carry a diffuse
     // halo, fine distant snow disappears behind the photo silhouettes.
     const flakes = Math.round(41 + 1690 * strength ** 1.47);

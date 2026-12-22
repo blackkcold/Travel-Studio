@@ -1,5 +1,5 @@
 import { createRenderer, home, type Look, type View } from './renderer';
-import { limits, pose, type Motion } from './motion';
+import { dragView, orbitView, pose, type Motion } from './motion';
 import type { GaussianCloud } from './types';
 
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v));
@@ -13,36 +13,65 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
   const pointers=new Map<number,[number,number]>();
   const fixed=()=>pose(view,current,mode,phase);
   function freeze(){
-    if(mode==='still')return;
-    view=fixed();mode='still';phase=0;stopMotion();dirty=true;
+    if(mode!=='still'){
+      view=fixed();mode='still';phase=0;dirty=true;
+    }
+    stopMotion();
   }
-  function reset(){freeze();view=home();dirty=true;}
-  function zoom(scale:number){freeze();view.zoom=clamp(view.zoom*scale,.7,2.6);dirty=true;}
+  function reset(){clearPointers();freeze();view=home();dirty=true;}
+  function zoom(scale:number){freeze();view.zoom=clamp(view.zoom*scale,.35,3.2);dirty=true;}
   function orbit(dx:number,dy:number){
     freeze();
-    const [x,y]=limits(current);
-    view.yaw=clamp(view.yaw+dx*x/view.zoom,-x,x);
-    view.pitch=clamp(view.pitch+dy*y/view.zoom,-y,y);
+    view=orbitView(view,dx,dy);
     dirty=true;
   }
   function pointerDistance(){
     const [a,b]=[...pointers.values()];return Math.hypot(a[0]-b[0],a[1]-b[1]);
   }
+  function clearPointers(){
+    for(const id of pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+    if(pointers.size)dirty=true;
+    pointers.clear();
+  }
   function down(e:PointerEvent){
-    if(e.button!==0||exporting)return;
+    if(e.button!==0||exporting||suspended||!current||pointers.size>=2)return;
+    // Holding the scene also pauses slide advance, even if the camera was already still.
     freeze();
-    canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,[e.clientX,e.clientY]);
   }
   function move(e:PointerEvent){
-    const p=pointers.get(e.pointerId);if(!p||exporting)return;
+    const p=pointers.get(e.pointerId);
+    if(!p||exporting||suspended)return;
+    if(e.pointerType==='mouse'&&!(e.buttons&1)){up(e);return;}
     const initial=pointers.size===2?pointerDistance():0;
     pointers.set(e.pointerId,[e.clientX,e.clientY]);
     if(initial>0)zoom(clamp(pointerDistance()/initial,.86,1.16));
-    else if(pointers.size===1)orbit(1.6*(e.clientX-p[0])/canvas.clientWidth,1.6*(e.clientY-p[1])/canvas.clientHeight);
+    else if(pointers.size===1){
+      view=dragView(view,e.clientX-p[0],e.clientY-p[1],canvas.clientWidth,canvas.clientHeight);
+      dirty=true;
+    }
   }
-  function up(e:PointerEvent){pointers.delete(e.pointerId);}
-  function wheel(e:WheelEvent){e.preventDefault();zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-120,120)*.0011));}
+  function up(e:PointerEvent){
+    if(!pointers.has(e.pointerId))return;
+    // A final coalesced move can arrive with pointerup. Account for that last
+    // segment without allowing cancellation or capture loss to shift the view.
+    if(e.type==='pointerup'&&pointers.size===1&&!exporting&&!suspended){
+      const [x,y]=pointers.get(e.pointerId)!;
+      view=dragView(view,e.clientX-x,e.clientY-y,canvas.clientWidth,canvas.clientHeight);
+    }
+    pointers.delete(e.pointerId);
+    if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+    dirty=true;
+  }
+  function wheel(e:WheelEvent){
+    e.preventDefault();
+    if(exporting||suspended)return;
+    zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-120,120)*.0011));
+  }
   const controller=new AbortController(),options={signal:controller.signal};
+  window.addEventListener('blur',clearPointers,options);
+  document.addEventListener('visibilitychange',clearPointers,options);
   canvas.addEventListener('pointerdown',down,options);
   canvas.addEventListener('pointermove',move,options);
   for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(type,up,options);
@@ -52,6 +81,7 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
   const observer=new ResizeObserver(()=>{dirty=true;});observer.observe(canvas);
   function set(model:GaussianCloud){
     if(model===current)return;
+    clearPointers();
     renderer.set(model);current=model;view=home();phase=0;dirty=true;
   }
   function tick(time:number){
@@ -65,14 +95,17 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
     try{
       const w=canvas.clientWidth,h=canvas.clientHeight;
       if(!w||!h)return;
-      const dpr=Math.min(devicePixelRatio,2.75,2560/Math.max(w,h),Math.sqrt(4200000/(w*h)));
+      // Retain at least CSS resolution during a drag. A final dirty frame
+      // restores the full photo detail as soon as the last pointer is released.
+      const budget=pointers.size?Math.max(w*h,1400000):4200000;
+      const dpr=Math.min(devicePixelRatio,2.75,2560/Math.max(w,h),Math.sqrt(Math.min(budget,4200000)/(w*h)));
       renderer.draw(Math.round(w*dpr),Math.round(h*dpr),fixed(),look);
       dirty=false;
     }catch(error){cancelAnimationFrame(raf);fail((error as Error).message);}
   }
   raf=requestAnimationFrame(tick);
   function beginExport(){
-    exporting=true;
+    clearPointers();exporting=true;
     const base=fixed(),style=look,filmMode=mode==='wide'?'wide':'gentle';
     return {
       render:(w:number,h:number,t?:number)=>{
@@ -87,8 +120,8 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
     set,reset,zoom,orbit,beginExport,
     style(value:Look){look=value;dirty=true;},
     drift(value:Motion){view=fixed();phase=0;mode=value;dirty=true;},
-    suspend(value:boolean){suspended=value;},
-    destroy(){disposed=true;observer.disconnect();controller.abort();cancelAnimationFrame(raf);renderer.destroy();}
+    suspend(value:boolean){suspended=value;if(value)clearPointers();},
+    destroy(){clearPointers();disposed=true;observer.disconnect();controller.abort();cancelAnimationFrame(raf);renderer.destroy();}
   };
 }
 export type Stage=ReturnType<typeof createStage>;

@@ -10,7 +10,7 @@
 .sg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sg svg{width:17px;height:17px;stroke-width:1.65;flex-shrink:0}
 .sg-view,.sg-original,.sg-ui,.sg-shade{position:absolute;inset:0;width:100%;height:100%}
-.sg-view{touch-action:none;cursor:grab;outline:none!important}
+.sg-view{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;outline:none!important}
 .sg-view:active{cursor:grabbing}
 .sg-original{object-fit:contain;opacity:.25;filter:blur(12px);padding:14vh 5vw;pointer-events:none}
 .sg-original.compare{filter:none;opacity:1}

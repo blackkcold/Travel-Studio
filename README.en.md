@@ -19,7 +19,7 @@
 [Source and rendering notes](docs/DEPTH_MODEL.md#样片) · All ten images were rendered in Travel Studio from the same viewpoint.
 
 1. Select **从照片开始** to import your photos. The browser builds a separate 3D Gaussian scene for each image locally.
-2. In **空间相册**, choose the photo, floating island or one of ten scenes under **探索造型**. Select **调整** to reframe or tune the material. The camera starts still. Drag to orbit and double-click to reset.
+2. In **空间相册**, choose the photo, floating island or one of ten scenes under **探索造型**. Select **调整** to reframe or tune the material. The camera starts still. Drag with the left mouse button or one finger for a continuous 360° orbit. Drag vertically for top and bottom views. Release to stop or double-click to reset.
 3. Export a PNG, a six-second camera move or Gaussian PLY. Single-view depth works best at small angles. Occluded surfaces are incomplete. PLY retains Gaussian attributes but omits the high-resolution texture and display filters.
 
 ## Plan, compose and save

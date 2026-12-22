@@ -106,7 +106,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
       setFull(ownsFull.current);
     };
     document.addEventListener('fullscreenchange',changed);
-    try{stage.current=createStage(canvas.current!,setGpuError,()=>setMotion('still'));}
+    try{stage.current=createStage(canvas.current!,setGpuError,()=>{setMotion('still');setPlaying(false);});}
     catch(e){setGpuError(errorText(e));}
     return ()=>{
       abort.current?.abort();stage.current?.destroy();stage.current=undefined;document.removeEventListener('fullscreenchange',changed);
@@ -212,7 +212,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
       onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value='';}}/>
     <input type="file" ref={weights} hidden accept=".onnx" aria-label="选择本地深度模型"
       onChange={e=>{const file=e.target.files?.[0];if(file)void install(file);e.target.value='';}}/>
-    <canvas ref={canvas} className="sg-view" tabIndex={0} aria-label="三维场景，拖动旋转，双指或滚轮缩放"
+    <canvas ref={canvas} className="sg-view" tabIndex={0} aria-label="三维场景，拖动可水平环绕和上下翻看，双指或滚轮缩放，双击复位"
       style={{visibility:(model||switching)&&!gpuError&&!comparing?'visible':'hidden'}}/>
     {(comparing||!model&&!switching||gpuError)&&original&&<img className={'sg-original'+(comparing?' compare':'')} alt="原始照片" src={original}/>}
     <div className="sg-ui" inert={!!panel||busy}>
@@ -325,7 +325,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
             }}>应用调整</button></div>
         </>}
         {panel==='presets'&&<>
-          <p>同一张照片，十种立体造型。选择后可拖动看侧面，点“调整”修改效果和取景。</p>
+          <p>同一张照片，十种立体造型。拖动可 360° 环绕查看，点“调整”修改效果和取景。</p>
           <div className="sg-collection">{presets.map(([key,name,note],i)=>{
             const Icon=sceneIcons[key];
             return <button key={key} aria-label={name} aria-pressed={scene===key} onClick={()=>selectScene(key)}>

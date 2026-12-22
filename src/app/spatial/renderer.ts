@@ -3,6 +3,27 @@ import type { GaussianCloud } from './types';
 export type Look='natural'|'paint'|'points'|'cyan';
 export type View={yaw:number;pitch:number;zoom:number};
 export const home=():View=>({yaw:0,pitch:0,zoom:1});
+
+// Bound the rendered 2.8σ ellipsoids around the actual pivot once per model.
+// Orbiting does not change this bound. Zoom changes only the focal length.
+export function orbitDistance({camera,positions,scales,count}:GaussianCloud){
+  const pivot=camera?3:0;
+  let distance=camera?3:3.25;
+  for(let p=0;p<count*3;p+=3){
+    const x=positions[p],y=positions[p+1],z=positions[p+2]-pivot;
+    const support=2.8*Math.max(scales[p],scales[p+1],scales[p+2]);
+    distance=Math.max(distance,Math.sqrt(x*x+y*y+z*z)+support+.05);
+  }
+  return distance;
+}
+
+// Use the original high-resolution photo within the normal viewing cone,
+// then blend to the splats' own colour before any side or rear view.
+export function photoWeight(forwardZ:number){
+  const t=Math.min(1,Math.max(0,(forwardZ-.5)/.44));
+  return t*t*(3-2*t);
+}
+
 const vertex=`#version 300 es
 precision highp float;
 precision highp int;
@@ -12,13 +33,14 @@ uniform mat3 view;
 uniform vec3 target;
 uniform float distanceZ;
 uniform int textured;
+uniform float detailWeight;
 uniform vec4 intrinsics;
 uniform vec2 resolution,focal,offset;
 uniform int look;
 out vec2 local;
 out vec4 ink;
 out vec2 photoUV;
-flat out int surface;
+flat out float photoMix;
 float rand(float x){return fract(sin(x)*43758.5453);}
 vec3 turn(vec4 q,vec3 a){return a+2.*cross(q.yzw,cross(q.yzw,a)+q.x*a);}
 void main(){
@@ -26,7 +48,8 @@ void main(){
   ivec2 uv=ivec2((int(id)%512)*4,int(id)/512);
   vec4 point=texelFetch(model,uv,0), scaleUV=texelFetch(model,uv+ivec2(1,0),0);
   vec3 w=point.xyz-target, s=scaleUV.xyz;
-  surface=point.w>=0.&&look==0?textured:0;
+  int surface=point.w>=0.&&look==0?textured:0;
+  photoMix=0.;
   photoUV=vec2(0.);
   vec4 q=texelFetch(model,uv+ivec2(2,0),0);
   ink=texelFetch(model,uv+ivec2(3,0),0);
@@ -69,14 +92,30 @@ void main(){
   // Intersect each corner ray with this splat's own source-depth plane.
   // Neighbouring splats then agree on subpixel detail in the front view,
   // while occlusion fills and generated scenery keep their own colours.
-  if(surface==1){
+  if(surface==2&&view[0].x==1.&&view[1].y==1.){
+    photoUV=vec2(point.w,scaleUV.w)+(px-center)*distanceZ/focal*intrinsics.xy;
+    photoMix=.9;
+  }else if(surface!=0&&detailWeight>0.){
     mat3 inverseView=transpose(view);
     vec3 eye=target-inverseView*vec3(0.,0.,distanceZ);
-    vec3 ray=inverseView*vec3((px-offset)/focal,1.);
-    vec3 hit=eye+ray*((point.z-eye.z)/ray.z);
-    photoUV=intrinsics.zw+intrinsics.xy*hit.xy/hit.z;
-  }else if(surface==2){
-    photoUV=vec2(point.w,scaleUV.w)+(px-center)*distanceZ/focal*intrinsics.xy;
+    // Bound ray.z over the whole quad, not just this corner. All four vertices
+    // must share the same fade and cannot straddle a grazing intersection.
+    float minZ=(point.z-eye.z)/p.z-3.96*radius.x*length(view[2].xy/focal);
+    float sourceZ=point.z+(surface==1?0.:distanceZ);
+    if(minZ>.12&&sourceZ>.01){
+      vec3 ray=inverseView*vec3((px-offset)/focal,1.);
+      photoMix=detailWeight*smoothstep(.12,.48,minZ);
+      if(surface==1){
+        vec3 hit=eye+ray*((point.z-eye.z)/ray.z);
+        photoUV=intrinsics.zw+intrinsics.xy*hit.xy/hit.z;
+      }else{
+        // Undo the miniature's perspective stretch in its source plane.
+        vec3 delta=inverseView*vec3((px-center)/focal,0.);
+        vec2 planar=delta.xy-ray.xy*(delta.z/ray.z);
+        photoUV=vec2(point.w,scaleUV.w)+planar*(distanceZ*p.z/sourceZ)*intrinsics.xy;
+        photoMix*=.9;
+      }
+    }
   }
   gl_Position=vec4(px*vec2(2.,-2.)/resolution,0.,1.);
 }`;
@@ -85,14 +124,14 @@ precision highp float;
 in vec2 local;
 in vec4 ink;
 in vec2 photoUV;
-flat in int surface;
+flat in float photoMix;
 uniform highp sampler2D detail;
 out vec4 color;
 void main(){
   vec3 rgb=ink.rgb;
-  if(surface!=0){
+  if(photoMix>0.){
     vec4 fine=texture(detail,photoUV);
-    rgb=mix(rgb,fine.rgb,fine.a*(surface==1?1.:.9));
+    rgb=mix(rgb,fine.rgb,fine.a*photoMix);
   }
   float r=dot(local,local);
   if(r>7.84)discard;
@@ -195,9 +234,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.deleteSync(fence);fence=null;
     return true;
   }
-  let tint=[.10,.15,.215];
+  let tint=[.10,.15,.215],distanceZ=3.25;
   function set(next:GaussianCloud){
     cloud=next;previousYaw=previousPitch=Infinity;
+    distanceZ=orbitDistance(next);
     const n=next.count,rows=Math.ceil(n/512);
     order=new DepthOrder(next.positions,n);
     triangles=new Uint32Array(n*6);
@@ -251,7 +291,8 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.uniform2f(front.u('focal'),(cam?cam.fx*fit:f)*zoom,(cam?cam.fy*fit:f)*zoom);
     gl.uniform2f(front.u('offset'),cam?(cam.cx-cam.width*.5)*fit*zoom:0,(clean?0:-height*.016)+(cam?(cam.cy-cam.height*.5)*fit*zoom:0));
     gl.uniform3f(front.u('target'),0,0,cam?3:0);
-    gl.uniform1f(front.u('distanceZ'),cam?3:3.25);
+    gl.uniform1f(front.u('distanceZ'),distanceZ);
+    gl.uniform1f(front.u('detailWeight'),photoWeight(matrix[8]));
     gl.uniform1i(front.u('detail'),1);
     gl.uniform1i(front.u('textured'),!cloud.surface?0:cam?1:cloud.uv?2:0);
     if(cam)gl.uniform4f(front.u('intrinsics'),cam.fx/cam.width,cam.fy/cam.height,cam.cx/cam.width,cam.cy/cam.height);
