@@ -6,6 +6,14 @@
 
 [直接体验](https://blackkcold.github.io/Travel-Studio/) · [下载桌面运行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [English](README.en.md)
 
+## 转到照片背面
+
+![同一张谷仓照片的微缩舞台，水平角 35°、90° 和 135°](public/scenes/miniature.webp)
+
+打开「空间相册 → 背面与多帧」。默认用侧面补点减少遮挡边缘的空洞。选择「微缩舞台」，可将照片做成浅浮雕，转过木质侧壁，背面是根据照片色彩和轮廓绘制的山景。
+
+想看完整环拍，从「预览 3D 浮岛 → 全部场景 → 单图背面与多帧建模」载入 **灯塔 · 18 帧**。也可导入[带相机位姿和深度的 .tsmv 采集包](docs/MULTIVIEW.md)，在本机融合、精修和导出。
+
 ## 用同一张照片试十种造型
 
 | 落日剧场 | 初雪水晶球 | 镜湖暮色 | 金箔折扇 | 地形手记 |

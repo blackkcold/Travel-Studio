@@ -1,6 +1,12 @@
-# 单张照片的空间重建
+# 单图与多帧空间重建
 
 每张照片在浏览器的后台线程中单独推理。Depth Anything V2 Small 输出相对逆深度，数值越大，物体越近。空间场景使用照片颜色和深度图生成高斯，不需要 GPS 或多张重叠照片。不同照片的深度没有统一的米制尺度。大角度旋转可能暴露遮挡空洞，镜面、玻璃、细枝和天空边缘容易出现误差。
+
+## 背面与多帧
+
+空间模式默认沿相邻像素的深度断层补充侧壁高斯，正视时隐藏补点，倾斜时逐渐显现。上限为新增 62,000 点且总量不超过 262,144。可以回到原始空间或选择局部背景延伸。微缩舞台单独构造浅浮雕、内衬、木框、底座及山景背板，装饰几何也会写入 PLY。未拍摄的物体背面无法从单图精确恢复。
+
+[多帧融合](MULTIVIEW.md) 使用采集包提供的标定与深度。内置灯塔为项目自制合成场景，18 帧，480 × 420。只有选择样片时才读取数据。
 
 ## 模型与隐私
 
@@ -33,7 +39,7 @@ TRAVEL_DEPTH_MODEL=/path/to/model_quantized.onnx npm test -- tests/depth.test.ts
 手动环绕与自动运镜分别计算。空间和浮岛正面使用照片补充细节，接近侧面时逐渐改用高斯自身颜色，避免照片纹理被拉长。手动转到背面看到的是已生成几何的另一侧。单图无法提供完整的遮挡区域，薄片、空洞和镜像都可能出现。
 
 - 以原照片的资源摘要为键，将归一化深度量化为 16 位数值保存在本机 IndexedDB。批量导入使用单个推理会话，逐张创建高斯，空闲后释放推理线程。相册切换时可用深度图与本机照片重建高斯。存储空间不足时，本次会话暂存深度。原始照片与项目格式保持不变，项目包不携带深度缓存与模型权重。
-- 对相机内参做近似估计，将每个采样点反投影到相机空间。局部表面方向决定高斯的旋转和三个轴向尺度。沿遮挡边缘补一层背景样本以减少小视差空洞。近邻的颜色无法提供被挡住的真实细节。不同照片各自成景，不合并为一个可自由穿行的环境。
+- 对相机内参做近似估计，将每个采样点反投影到相机空间。局部表面方向决定高斯的旋转和三个轴向尺度。沿遮挡边缘补一层背景样本以减少小视差空洞。近邻的颜色无法提供被挡住的真实细节。普通照片各自成景。已有标定的多帧素材可通过独立采集包融合。
 - WebGL 2 预览用投影雅可比矩阵将三维高斯协方差投到屏幕上，按视深从远到近做透明度混合。空间与浮岛的主体区额外按高斯表面重投影照片纹理，按投影尺寸采样多级纹理，保留屋檐、枝叶等细节。其他十种造型用其自身的高斯颜色表达材质。所有造型都可导出二进制 PLY，包含位置、零阶球谐颜色、不透明度、对数尺度和旋转四元数。文件采用相机坐标（右、下、前），空间模式附带近似内参。PLY 不含照片纹理、屏幕效果和 EXIF，但几何和颜色可以重现画面，分享时请注意隐私。
 - [Spark](https://github.com/sparkjsdev/spark) 提供已有高斯模型的渲染能力。此处直接实现投影、笔触和场景渲染，以复用应用的导出画布。[Apple SHARP 权重许可](https://github.com/apple/ml-sharp/blob/main/LICENSE_MODEL)限制了产品开发用途，本项目未集成其权重。
 
@@ -64,7 +70,7 @@ TRAVEL_DEPTH_MODEL=/path/to/model_quantized.onnx npx playwright test tests/spati
 
 ## 样片
 
-README 和造型菜单用同一张照片在默认参数下实际渲染。原片为 Z3lvs 拍摄的 [T. A. Moulton Barn and the Teton Range in the morning](https://commons.wikimedia.org/wiki/File:T._A._Moulton_Barn_and_the_Teton_Range_in_the_morning,_Grand_Teton_National_Park.jpg)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。
+README 微缩舞台三视图来自单图原型在 35°、90°、135° 的实际离屏渲染。造型菜单使用同一张照片在默认参数下实际渲染。原片为 Z3lvs 拍摄的 [T. A. Moulton Barn and the Teton Range in the morning](https://commons.wikimedia.org/wiki/File:T._A._Moulton_Barn_and_the_Teton_Range_in_the_morning,_Grand_Teton_National_Park.jpg)，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。
 
 ## 打包
 

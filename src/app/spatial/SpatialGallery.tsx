@@ -10,7 +10,9 @@ import { DEPTH_URL } from './depthModel';
 import { stages } from './queue';
 import type { Look } from './renderer';
 import type { GaussianCloud } from './types';
-import { atlasRoute, defaults, effects, type Tuning } from './tuning';
+import {useCapture,backgrounds} from './useCapture';
+import type {Background} from './multiview.worker';
+import { atlasRoute, defaults, effects, backs, type Back, type Tuning } from './tuning';
 import { presets, labelFor, type Scene } from './scenes';
 import type { Motion } from './motion';
 import './gallery.css';
@@ -19,7 +21,7 @@ const sceneIcons={theatre:PanelsTopLeft,globe:Snowflake,tide:Sunset,fan:Fan,atla
   filmstrip:GalleryHorizontalEnd,cathedral:Flower2,voxel:Blocks,silk:Waves,orbit:Orbit};
 
 type Props={onClose:()=>void;onImport:(files:File[])=>Promise<void>;phase:string;notice:string;onMap:(id:string)=>void};
-type Panel='adjust'|'grid'|'export'|'queue'|'presets';
+type Panel='rebuild'|'adjust'|'grid'|'export'|'queue'|'presets';
 const looks:Record<Look,string>={natural:'原色',paint:'油彩',points:'星尘',cyan:'蓝晒'};
 const pad=(n:number)=>String(n).padStart(2,'0');
 const titleOf=(p:PhotoRecord)=>p.name.replace(/\.[^.]+$/,'')||p.name;
@@ -58,27 +60,32 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const [format,setFormat]=useState('auto'),[importing,setImporting]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null),stage=useRef<Stage>(undefined);
   const picker=useRef<HTMLInputElement>(null),weights=useRef<HTMLInputElement>(null),abort=useRef<AbortController>(undefined);
+  const [back,setBack]=useState<Back>('sides');
+  const capture=useCapture(()=>{setPanel(undefined);setPlaying(false);setMotion('still');setLook('natural');setComparing(false);});
+  const reconstruction=capture.active;
+  const pack=useRef<HTMLInputElement>(null);
+  const previousSource=useRef<File|string>(undefined);
   const demo=sample||!photos.length,total=demo?sampleTitles.length:photos.length;
-  const n=Math.min(index,total-1),photo=demo?undefined:photos[n],id=photo?.assetId;
+  const n=Math.min(index,total-1),photo=demo||reconstruction?undefined:photos[n],id=photo?.assetId;
   const place=photo?.placeId?library.places.find(p=>p.id===photo.placeId):undefined;
   const location=place&&place.source!=='photo-gps'?place.name:undefined;
-  const title=photo?location||titleOf(photo):sampleTitles[n];
+  const title=reconstruction?reconstruction.name:photo?location||titleOf(photo):sampleTitles[n];
   const status=id?jobs.get(id):undefined;
   const ready=photos.filter(p=>jobs.get(p.assetId)?.stage==='ready').length;
   const failures=photos.filter(p=>jobs.get(p.assetId)?.stage==='failed').length;
   const pending=photos.length-ready-failures,paused=spatial.isPaused();
   const original=useAssetURL(photo?.proxyAssetId??id);
-  const selectedStyle=demo?'浮岛':labelFor(scene);
+  const selectedStyle=reconstruction?backgrounds[reconstruction.mode]:demo?'浮岛':scene==='space'&&back!=='sides'?backs[back]:labelFor(scene);
   const presetIndex=presets.findIndex(([id])=>scene===id);
   const [saved,setSaved]=useState<Record<string,Tuning>>({});
   const [draft,setDraft]=useState(defaults);
-  const preset=presets[presetIndex]?.[0];
+  const preset=reconstruction?undefined:presets[presetIndex]?.[0];
   const key=JSON.stringify([photo?.id,scene]);
   const settings=saved[key]??defaults;
   const route=useMemo(()=>scene==='atlas'?atlasRoute(library):undefined,[scene,library]);
   const multi=scene==='filmstrip'&&photos.length>1;
-  const extra=scene==='atlas'&&!!route||multi;
-  const options=useMemo(()=>extra&&settings.personal?{...settings,route}:settings,[settings,extra,route]);
+  const extra=!reconstruction&&(scene==='atlas'&&!!route||multi);
+  const options=useMemo(()=>scene==='space'?{...settings,back}:extra&&settings.personal?{...settings,route}:settings,[settings,extra,route,scene,back]);
   const selectScene=(next:Scene)=>{
     setPanel(undefined);setPlaying(false);setComparing(false);
     setMotion('still');setScene(next);setLook('natural');setError('');
@@ -87,13 +94,14 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const busy=!!saving||importing;
   const aspect=format==='auto'?(model?.camera?model.camera.width/model.camera.height:1):Number(format);
   const move=(step:number)=>{
-    if(busy)return;
+    if(busy||reconstruction)return;
     setIndex((n+total+step)%total);setError('');setComparing(false);
   };
   const open=(p?:Panel)=>{setPanel(panel===p?undefined:p);setError('');setPlaying(false);setComparing(false);};
   const choose=(i:number,isSample:boolean)=>{
-    setSample(isSample);setIndex(i);setPanel(undefined);setError('');setComparing(false);
+    capture.leave();setSample(isSample);setIndex(i);setPanel(undefined);setError('');setComparing(false);
   };
+  const dismiss=()=>{capture.cancel();setPanel(undefined)};
   const close=()=>{abort.current?.abort();onClose();};
 
   // The first demo is generated synchronously by the layout effect below.
@@ -118,6 +126,15 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   useEffect(()=>{stage.current?.suspend(!!panel||comparing||!model);},[panel,comparing,model]);
   useEffect(()=>{stage.current?.style(look);},[look]);
   useLayoutEffect(()=>{
+    if(reconstruction){
+      const next=reconstruction.clouds[reconstruction.mode]!;
+      setModel(next);setError('');setLoadError('');setSwitching(false);setComparing(false);
+      try{stage.current?.set(next,previousSource.current===reconstruction.source)}catch(e){setGpuError(errorText(e))}
+      previousSource.current=reconstruction.source;
+      return;
+    }
+    const preserve=!!id&&previousSource.current===id&&scene==='space';
+    previousSource.current=scene==='space'?id:undefined;
     const controller=new AbortController();
     setSwitching(!!model&&!!photo&&status?.stage==='ready');
     setModel(undefined);setLoadError('');setError('');setComparing(false);
@@ -129,38 +146,41 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
           multi&&settings.personal?[photos[(n+total-1)%total],photos[(n+1)%total]]:[]):sampleIsland(n);
         if(controller.signal.aborted)return;
         setModel(result);
-        try{stage.current?.set(result);}catch(e){setGpuError(errorText(e));}
+        try{stage.current?.set(result,preserve);}catch(e){setGpuError(errorText(e));}
       }catch(e){if(!controller.signal.aborted)setLoadError(errorText(e));}
       finally{if(!controller.signal.aborted)setSwitching(false);}
     };
     void load();
     return ()=>controller.abort();
     // Only a changed asset, geometry, or readiness should rebuild the GPU texture.
-  },[id,demo,n,scene,status?.stage,spatial,options,photos,attempt]);
+  },[id,demo,n,scene,status?.stage,spatial,options,photos,attempt,reconstruction]);
   useEffect(()=>{
-    if(!playing||panel||busy||total<2)return;
+    if(!playing||panel||busy||reconstruction||total<2)return;
     const timer=setTimeout(()=>setIndex((n+1)%total),model?7400:status?.stage==='failed'?2200:15000);
     return ()=>clearTimeout(timer);
-  },[playing,panel,busy,n,total,model,status?.stage]);
+  },[playing,panel,busy,n,total,model,status?.stage,reconstruction]);
   function keyboard(e:React.KeyboardEvent){
     if(e.key==='Escape'){
       e.preventDefault();
-      if(saving)abort.current?.abort();else if(panel)setPanel(undefined);else if(comparing)setComparing(false);else close();
+      if(saving)abort.current?.abort();else if(panel)dismiss();else if(comparing)setComparing(false);else close();
       return;
     }
     if(busy||panel||['INPUT','SELECT'].includes((e.target as HTMLElement).tagName))return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault();const dir=e.key==='ArrowRight'?1:-1;
-      if(e.shiftKey)stage.current?.orbit(dir*.14,0);else move(dir);
+      if(e.shiftKey||reconstruction)stage.current?.orbit(dir*.14,0);else move(dir);
     }
     if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();stage.current?.orbit(0,e.key==='ArrowUp'?-.12:.12);}
     if(e.key==='+'||e.key==='=')stage.current?.zoom(1.18);
     if(e.key==='-')stage.current?.zoom(1/1.18);
     if(e.key==='0')stage.current?.reset();
-    if(e.key===' '&&(e.target as HTMLElement).tagName!=='BUTTON'){e.preventDefault();setPlaying(!playing);}
+    if(!reconstruction&&e.key===' '&&(e.target as HTMLElement).tagName!=='BUTTON'){e.preventDefault();setPlaying(!playing);}
   }
   async function add(files:File[]){
-    if(!files.length||busy)return;
+    if(!files.length||busy||capture.progress)return;
+    if(files.length===1&&/\.tsmv$/i.test(files[0].name)){
+      setPanel('rebuild');setMotion('still');setPlaying(false);void capture.load(files[0]);return;
+    }
     const before=photos.length;
     setPlaying(false);setPanel(undefined);setImporting(true);
     try{
@@ -206,10 +226,12 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const nav=(label:string,action:()=>void,icon:React.ReactNode,disabled=false,active?:boolean)=>
     <button type="button" className="sg-icon" aria-label={label} title={label} onClick={action} disabled={disabled||busy} aria-pressed={active}>{icon}</button>;
   return <dialog ref={dialog} className="sg" aria-label="空间相册" onKeyDown={keyboard}
-    onCancel={e=>{e.preventDefault();if(panel&&!busy)setPanel(undefined);else close();}}
+    onCancel={e=>{e.preventDefault();if(panel&&!busy)dismiss();else close();}}
     onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();e.stopPropagation();void add(Array.from(e.dataTransfer.files));}}>
     <input type="file" ref={picker} multiple hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic,.heif" data-testid="spatial-input"
       onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value='';}}/>
+    <input type="file" ref={pack} hidden accept=".tsmv" aria-label="选择多帧采集包"
+      onChange={e=>{const file=e.target.files?.[0];if(file)void capture.load(file);e.target.value='';}}/>
     <input type="file" ref={weights} hidden accept=".onnx" aria-label="选择本地深度模型"
       onChange={e=>{const file=e.target.files?.[0];if(file)void install(file);e.target.value='';}}/>
     <canvas ref={canvas} className="sg-view" tabIndex={0} aria-label="三维场景，拖动可水平环绕和上下翻看，双指或滚轮缩放，双击复位"
@@ -223,6 +245,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
             {pending&&!paused?<LoaderCircle size={15} className="spin"/>:<Box size={15}/>}
             {paused?'已暂停':failures?failures+' 张异常':ready+' / '+photos.length}
           </button>
+          {nav('立体建模',()=>open('rebuild'),<PanelsTopLeft/>)}
           {nav('导入照片',()=>picker.current?.click(),<ImagePlus/>)}
           {document.fullscreenEnabled&&nav(full?'退出全屏':'全屏',()=>void fullscreen(),full?<Minimize/>:<Maximize/>)}
           <button className="sg-all" onClick={()=>open('grid')} aria-label="全部场景"><LayoutGrid/><span>全部场景</span></button>
@@ -230,7 +253,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
         </div>
       </header>
       <div className="sg-looks" aria-label="场景风格" role="group">
-        {!demo&&<div className="sg-geometry">
+        {!demo&&!reconstruction&&<div className="sg-geometry">
           <button aria-pressed={scene==='space'} onClick={()=>selectScene('space')}>空间</button>
           <button aria-pressed={scene==='island'} onClick={()=>selectScene('island')}>浮岛</button>
         </div>}
@@ -238,11 +261,15 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
           <i className={'sg-pigment '+key}/>{looks[key]}
         </button>)}
       </div>
-      {!demo&&<div className="sg-switch" role="group" aria-label="场景造型">
+      {reconstruction&&<div className="sg-switch">
+        <button className="sg-scene-menu" onClick={()=>open('rebuild')}><SlidersHorizontal/>{selectedStyle}<span>{reconstruction.count} 帧</span></button>
+      </div>}
+      {!demo&&!reconstruction&&<div className="sg-switch"  role="group" aria-label="场景造型">
         {presetIndex>=0&&nav('上个造型',()=>stepScene(-1),<ChevronLeft/>)}
         <button className="sg-scene-menu" aria-label="选择造型" onClick={()=>open('presets')}>
           <Shapes/>{presetIndex<0?'探索造型':selectedStyle}<span>{presetIndex<0?'10':pad(presetIndex+1)+' / 10'}</span>
         </button>
+        {scene==='space'&&<button className="sg-adjust" onClick={()=>open('rebuild')}>背面与多帧</button>}
         {presetIndex>=0&&nav('下个造型',()=>stepScene(1),<ChevronRight/>)}
         {preset&&<button className="sg-adjust" aria-label="调整造型" onClick={()=>{
           setDraft(settings);setMotion('still');open('adjust');
@@ -258,7 +285,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
             <option value="still">静止</option><option value="gentle">微动</option><option value="wide">舒展</option>
           </select>
         </label>
-        {!demo&&nav('对比原图',()=>setComparing(!comparing),<Eye/>,!original,comparing)}
+        {!demo&&!reconstruction&&nav('对比原图',()=>setComparing(!comparing),<Eye/>,!original,comparing)}
       </div>
       {(!model&&!switching||gpuError||comparing)&&<div className="sg-wait" role="status">
         {comparing?<button onClick={()=>setComparing(false)}>原图 · 返回三维场景</button>
@@ -267,7 +294,14 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
           :loadError?<><p>{loadError}</p><button onClick={()=>retry(value=>value+1)}>重试造型</button></>:error?<p>{error}</p>:<><LoaderCircle className="spin"/><p>{paused&&!model&&status?.stage!=='ready'?'已暂停建模':status&&status.stage!=='ready'?stages[status.stage]:'正在布置场景'}</p>
           {paused&&<button onClick={()=>spatial.pause(false)}>继续建模</button>}</>}
       </div>}
-      <footer>
+      {reconstruction?<footer>
+        <div className="sg-caption">
+          <div className="sg-number"><b>{reconstruction.count} 帧</b><i/>{selectedStyle} · {looks[look]}</div>
+          <h2 title={title}>{title}</h2>
+          <p>{reconstruction.mode==='observed'?'多帧支持 '+Math.round(100*reconstruction.support)+'%':'含艺术补全'} · {reconstruction.refine?'精修':'快速'} · {model?.count.toLocaleString('zh-CN')} 个高斯</p>
+        </div>
+        <div className="sg-nav"><button className="sg-text" onClick={()=>{capture.leave();setMotion('still')}}>返回单图</button></div>
+      </footer>:<footer>
         <div className="sg-caption">
           <div className="sg-number"><b>{pad(n+1)}</b><i/>{pad(total)} <span>{demo?'示例浮岛':selectedStyle+' · '+looks[look]}</span></div>
           <h2 title={title}>{title}</h2>
@@ -285,17 +319,46 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
           {total<=60?Array.from({length:total},(_,i)=><button key={i} aria-label={'第 '+(i+1)+' 幕'} aria-current={n===i} onClick={()=>choose(i,demo)}/>)
             :<input type="range" aria-label="选择场景" min="1" max={total} value={n+1} onChange={e=>choose(+e.target.value-1,demo)}/>}
         </div>
-      </footer>
-      {demo&&<button className="sg-add" onClick={()=>photos.length?choose(0,false):picker.current?.click()}>
+      </footer>}
+      {demo&&!reconstruction&&<button className="sg-add" onClick={()=>photos.length?choose(0,false):picker.current?.click()}>
         <ImagePlus/>{photos.length?'我的照片':'用我的照片建模'}
       </button>}
     </div>
     {!panel&&switching&&<div className="sg-progress" role="status">正在生成{selectedStyle}…</div>}
     {!panel&&!switching&&(phase||importing||notice||error&&model)&&<div role="status" className="sg-notice">{phase||(importing?'处理中…':error||notice)}</div>}
-    {panel&&<div className="sg-shade" onClick={e=>{if(e.target===e.currentTarget&&!busy)setPanel(undefined);}}>
+    {panel&&<div className="sg-shade" onClick={e=>{if(e.target===e.currentTarget&&!busy)dismiss();}}>
       <section className={'sg-panel '+panel}>
-        <header><h2>{panel==='grid'?'全部场景':panel==='queue'?'本机建模':panel==='presets'?'选择造型':panel==='adjust'?selectedStyle:'导出场景'}</h2>
-          {nav('关闭面板',()=>setPanel(undefined),<X/>)}</header>
+        <header><h2>{panel==='rebuild'?'立体建模':panel==='grid'?'全部场景':panel==='queue'?'本机建模':panel==='presets'?'选择造型':panel==='adjust'?selectedStyle:'导出场景'}</h2>
+          {nav('关闭面板',dismiss,<X/>)}</header>
+        {panel==='rebuild'&&<>
+          {capture.progress?<div className="sg-actions"><span role="status">{capture.progress}</span>
+            <button onClick={capture.cancel}>取消建模</button></div>:<>
+            {photo&&<>
+              <h3>单图背面</h3>
+              <div className="sg-actions">{(Object.keys(backs) as Back[]).map(mode=>
+                <button key={mode} aria-pressed={scene==='space'&&back===mode}
+                  onClick={()=>{setBack(mode);selectScene('space')}}>{backs[mode]}</button>)}</div>
+              <p>侧面补全会延伸遮挡处的颜色。微缩舞台添加木质侧壁和山景背板，背面为艺术创作。</p>
+            </>}
+            {reconstruction&&<>
+              <h3>{reconstruction.count} 帧 · {Math.round(reconstruction.support*100)}% 的观测高斯有多帧深度支持</h3>
+              {reconstruction.support<.3&&<p>重叠偏低，可能有空洞和重影。</p>}
+              <div className="sg-actions">{(Object.keys(reconstruction.clouds) as Background[]).map(mode=>
+                <button key={mode} aria-pressed={reconstruction.mode===mode} onClick={()=>capture.display(mode)}>{backgrounds[mode]}</button>)}</div>
+              {reconstruction.clouds.theatre&&<p>舞台会压缩纵深。曲面背景保留观测点位置，补入柔化的远景。</p>}
+            </>}
+            <h3>多帧高斯融合</h3>
+            <p>导入含相机位姿与对齐深度的 .tsmv 采集包，支持 2–80 帧。仅本次查看，关闭前可导出 PLY。可先用合成灯塔试转一圈。</p>
+            <label>轻量建模 · 减少高斯数量<input type="checkbox" checked={capture.draft} onChange={e=>capture.setDraft(e.target.checked)}/></label>
+            <label>精修颜色 · 用时更长<input type="checkbox" checked={capture.refine} onChange={e=>capture.setRefine(e.target.checked)}/></label>
+            <div className="sg-actions">
+              <button onClick={()=>pack.current?.click()}>导入多帧</button>
+              <button onClick={()=>void capture.load('harbor')}>灯塔 · 18 帧</button>
+              {reconstruction&&<button onClick={()=>void capture.load(reconstruction.source)}>重新建模</button>}
+            </div>
+            {capture.issue&&<p role="alert">{capture.issue}</p>}
+          </>}
+        </>}
         {panel==='adjust'&&preset&&<>
           <div className="sg-framing" style={{aspectRatio:photo?photo.width/photo.height:1,
             width:'min(100%, '+(23*(photo?photo.width/photo.height:1))+'dvh)'}}>
@@ -337,6 +400,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
         </>}
         {panel==='grid'&&<>
           <button className="sg-text" onClick={()=>picker.current?.click()}><ImagePlus/>导入照片</button>
+          <div className="sg-actions"><button onClick={()=>open('rebuild')}><PanelsTopLeft/>单图背面与多帧建模</button></div>
           {!!photos.length&&<div className="sg-grid">{photos.map((p,i)=><button key={p.id} onClick={()=>choose(i,false)} aria-current={!demo&&n===i}>
             <Thumbnail photo={p}/><strong>{titleOf(p)}</strong><small>{stages[jobs.get(p.assetId)?.stage??'queued']}</small>
           </button>)}</div>}
@@ -358,6 +422,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
         </>}
         {panel==='export'&&<>
           <p>{title} · {model?.count.toLocaleString('zh-CN')} 个高斯</p>
+          {(reconstruction?reconstruction.mode!=='observed':photo&&scene==='space'&&back!=='original')&&<p>含推测或装饰性补全，不代表实际背面。</p>}
           {settings.personal&&extra&&<p>{scene==='atlas'?'导出内容包含到访点的相对位置。':'导出内容包含相邻照片的局部画面。'}</p>}
           {saving?<div className="sg-actions"><span role="status">{saving}</span><button onClick={()=>abort.current?.abort()}>取消导出</button></div>:<>
             <label>画幅 <select aria-label="空间导出画幅" value={format} onChange={e=>setFormat(e.target.value)}>

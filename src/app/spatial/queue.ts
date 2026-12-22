@@ -156,7 +156,7 @@ export class SpatialQueue {
   }
   async scene(photo:PhotoRecord,scene:Scene,signal:AbortSignal,options:SceneOptions=defaults,neighbors:PhotoRecord[]=[]){
     const id=photo.assetId;
-    if(scene==='space'&&this.last?.id===id)return this.last.cloud;
+    if(scene==='space'&&(!options.back||options.back==='sides')&&this.last?.id===id)return this.last.cloud;
     const field=await this.field(id);
     signal.throwIfAborted();
     if(!field){

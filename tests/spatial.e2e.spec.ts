@@ -185,6 +185,11 @@ test('automatic photo reconstruction, original comparison, PLY and offline cache
   await button(root, '原图 · 返回三维场景').click();
   await expect(root.locator('canvas')).toBeVisible();
   expect((await exportModel(page)).camera).toBeDefined();
+  await button(root,'背面与多帧').click();
+  await button(root,'微缩舞台').click();
+  await expect(root.locator('.sg-caption')).toContainText('微缩舞台');
+  await expect(button(root,'导出场景')).toBeEnabled();
+  expect((await exportModel(page)).sourceCount).toBeGreaterThan(100000);
   await button(root, '浮岛').click();
   await expect(root.locator('.sg-caption')).toContainText('浮岛');
   expect((await exportModel(page)).camera).toBeUndefined();
@@ -262,4 +267,19 @@ test('ten selectable photo scenes start still, reuse depth and stop motion when 
   await expect(root.locator('.sg-caption')).toContainText('落日剧场');
   await button(root,'空间').click();
   await expect(root.locator('.sg-caption')).toContainText('空间 · 原色');
+});
+
+test('reconstruct a local calibrated orbit offline, export splats and return to the gallery',async({page})=>{
+  await page.goto('./');
+  await button(page,'预览 3D 浮岛').click();
+  const root=gallery(page);
+  await button(root,'立体建模').click();
+  await root.getByLabel(/轻量建模/).check();
+  await button(root,'灯塔 · 18 帧').click();
+  await expect(root.getByRole('heading',{name:/海岬灯塔/})).toBeVisible({timeout:90000});
+  await expect(root.locator('.sg-caption')).toContainText('观测融合');
+  const cloud=await exportModel(page);
+  expect(cloud.sourceCount).toBeLessThanOrEqual(180000);
+  await button(root,'返回单图').click();
+  await expect(root.getByRole('heading',{name:'风过金丘'})).toBeVisible();
 });
