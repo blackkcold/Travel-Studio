@@ -1,6 +1,8 @@
 import { Cloud, type Pixels } from './cloud';
 import type { GaussianCloud } from './types';
 
+type Stop = [number,number];
+type Tuning = {focusX:number,focusY:number,intensity:number,route?:Stop[]};
 type Point = [number,number,number];
 type RGB = [number,number,number];
 const { abs, cos, sin, floor, max, min, sqrt, PI } = Math;
@@ -14,9 +16,8 @@ const light = ([r,g,b]:RGB) => .25*r+.64*g+.11*b;
 
 // Work in the reference camera's image plane, then lift every dab into its
 // physical depth. This keeps silhouettes intact as the source's aspect changes.
-function palette(image:Pixels, depth:Float32Array) {
+function palette(image:Pixels, depth:Float32Array, capacity:number) {
   const {width:w,height:h,data}=image;
-  const capacity=239000;
   const cloud=new Cloud(capacity);
   let seed=473;
   const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
@@ -47,15 +48,16 @@ type Paint = ReturnType<typeof palette>;
 
 // Cartographic relief. The surface and the contours share a single height field.
 // These are artistic isopleths of the photograph, not measured elevation data.
-function atlas({cloud,depth,open,color,alpha,pixel,dot,line,aspect,jitter}:Paint) {
+function atlas({cloud,depth,open,color,alpha,pixel,dot,line,aspect,jitter}:Paint, intensity:number, route?:Stop[]) {
   const gold=rgb(0xffcf72), cream=rgb(0xffedb5), copper=rgb(0xb57b3e);
   const w=min(1.03,max(.69,.86*aspect));
-  const shore=(u:number)=>.625+.022*sin(11*u)-.043*cos(4*u);
+  const shore=(u:number)=>.626+.012*sin(11*u)-.018*cos(4*u);
+  const levels=7+intensity*22;
   const n=352,m=302,field=new Float32Array(n*m),height=new Float32Array(n*m);
   const xx=(u:number)=>w*u;
-  const front=(u:number)=>.665-.383*abs(u)-.065*u;
+  const front=(u:number)=>.68-.312*abs(u)-.056*u;
   const back=(u:number)=>open?-.991:-.74+.14*abs(u)+.024*u;
-  const edgeZ=(u:number,v:number)=>.56-.98*v-.18*u;
+  const edgeZ=(u:number,v:number)=>.56-.62*v-.17*u-.402*clamp((v-shore(u))/(1-shore(u)));
   for(let y=0;y<m;y++)for(let x=0;x<n;x++){
     const i=y*n+x,u=x/(n-1),v=y/(m-1),s=pixel(u,v);
     const ridge=sin(19*u+4*sin(8*v+3*u))+sin(15*v+6*u)+.48*sin(41*u-10*v+sin(25*v));
@@ -71,7 +73,14 @@ function atlas({cloud,depth,open,color,alpha,pixel,dot,line,aspect,jitter}:Paint
       field[i]=(copy[i]*4+2*(copy[i-step]+copy[i+step])+copy[i-step*2]+copy[i+step*2])*.1;
     }
   }
-  const surface=(u:number,v:number,h:number)=>back(u)*(1-v)+.664*v+(front(u)-.664)*v**3-(h*.116+.015)*smooth((1-abs(u))*5)*smooth((1-v)*4);
+  // A monotone cross section keeps even the shortest edge wide enough for
+  // travel points. Every contour, grid line and marker shares this projection.
+  const surface=(u:number,v:number,h:number)=>{
+    const rim=shore(u), distance=(v-rim)/(1-rim);
+    const rear=.014-.048*u+.016*sin(u*8);
+    if(distance<0)return back(u)*(1-v/rim)+rear*v/rim-.132*(h-.44);
+    return rear+(front(u)-rear)*distance-.132*(h-.44)*(1-distance);
+  };
   const point=(u:number,v:number,h:number):Point=>[xx(u),surface(u,v,h),edgeZ(u,v)-.31*h];
   for(let y=0;y<m;y++)for(let x=0;x<n;x++){
     const i=y*n+x,u=2*x/(n-1)-1,v=y/(m-1);
@@ -81,18 +90,21 @@ function atlas({cloud,depth,open,color,alpha,pixel,dot,line,aspect,jitter}:Paint
     const tint=mix(rgb(0x021822),rgb(0x226768),clamp(l*1.14));
     const ink=mix(tint,c,.79-.74*smooth((v-shore(u)+.088)/.135));
     if(open&&v<.55&&depth[s]<.011) continue;
-    const shade=.99+max(-.27,min(.33,slope*9))+jitter(.054);
+    const dy=(field[i-n]??relief)-relief;
+    const shade=.99+max(-.45,min(.48,slope*20+dy*17))+jitter(.044);
     const sy=abs(height[i]-(height[i-n]??height[i]));
     dot(...p,scale(ink,shade),.0046,max(.0034,min(.017,sy*.84)),alpha(s),0,.005);
   }
   // Interpolate every level crossing rather than painting bands on a texture.
   const crossing=(a:number,b:number,u:number,v:number,du:number,dv:number)=>{
-    if(v<shore(u) || v>.975 || cloud.count>197000)return;
-    const q=field[a]*17,r=field[b]*17;
+    if(v<shore(u) || v>.98 || cloud.count>177000)return;
+    const q=field[a]*levels,r=field[b]*levels;
     if(floor(q)===floor(r))return;
     const level=Math.ceil(min(q,r)),t=(level-q)/(r-q);
-    const p=point(u+t*du,v+t*dv,level/17);
-    dot(p[0],p[1],p[2]-.042,level%3?gold:cream,level%3?.0032:.0037,.0026,level%3?.58:.96);
+    const p=point(u+t*du,v+t*dv,level/levels);
+    const major=level%4===0;
+    dot(p[0],p[1]+.006,p[2]-.022,rgb(0x00151c),.004,.003,.54);
+    dot(p[0],p[1],p[2]-.042,major?cream:gold,major?.0037:.0031,major?.0027:.0022,major?.96:.63);
   };
   const dx=2/(n-1),dy=1/(m-1);
   for(let y=4;y<m-5;y++)for(let x=4;x<n-5;x++){
@@ -108,18 +120,74 @@ function atlas({cloud,depth,open,color,alpha,pixel,dot,line,aspect,jitter}:Paint
     }
     if(!(i%4))line([xx(u),front(u)+.034,z-.050],[xx(u),front(u)+(i%20?.053:.086),z-.050],cream,.0017,.88);
   }
-  // A winding traverse follows the surface; the three enamel survey pins
-  // lie on this same path. It is a decorative guide, never a recorded route.
-  for(let i=0;i<=660;i++){
-    const t=i/660,u=-.76+1.51*t,v=.815-.153*t+.059*sin(t*13)+.038*sin(t*25);
-    const h=field[Math.round(v*(m-1))*n+Math.round((u+1)*.5*(n-1))];
-    const [x,y,z]=point(u,v,h);
-    dot(x,y,z-.069,rgb(0xef632e),.0047);
-    if(i%330===0){
-      line([x,y,z-.08],[x,y-.103,z-.08],cream,.003);
-      dot(x,y-.108,z-.086,cream,.026);dot(x,y-.108,z-.094,rgb(0xd65428),.016);
-      dot(x,y-.108,z-.092,gold,.044,.044,.36);
+  // Convert projected map coordinates to the same relief as the contour ink.
+  // Bilinear interpolation keeps a continuous route over short terrain steps.
+  function map(x:number,y:number):Point {
+    const u=2*x-1, v=shore(u)+(1-shore(u))*y;
+    const a=x*(n-1), b=v*(m-1), i=min(n-2,floor(a)), j=min(m-2,floor(b));
+    const row=(k:number)=>field[n*k+i]*(1-a+i)+field[n*k+i+1]*(a-i);
+    return point(u,v,row(j)*(1-b+j)+row(j+1)*(b-j));
+  }
+  // Engraved graticule and small registration crosses.
+  for(let i=1;i<12;i++){
+    for(let j=0;j<=125;j++){
+      const [x,y,z]=map(i/12,j/125);
+      dot(x,y,z-.018,cream,.0012,.003,.22);
     }
+    for(let j=1;j<6;j++){
+      const [x,y,z]=map(i/12,j/6);
+      for(const a of [0,PI/2])dot(x,y,z-.021,cream,.007,.0013,.78,a);
+    }
+  }
+  for(let j=1;j<6;j++)for(let i=0;i<=315;i++){
+    const [x,y,z]=map(i/315,j/6);
+    dot(x,y,z-.018,cream,.004,.0013,.2);
+  }
+  // Only use the illustrative traverse when no route was provided. Bound the
+  // work for dense tracks, retaining both endpoints and the order of stops.
+  const path:Stop[]=[], pins:number[]=[];
+  if(route){
+    const count=min(1024,route.length);
+    for(let i=0;i<count;i++){
+      const [x,y]=route[Math.round(i*(route.length-1)/max(1,count-1))];
+      if(Number.isFinite(x)&&Number.isFinite(y))path.push([clamp(x),clamp(y)]);
+    }
+    const marks=min(path.length,24);
+    for(let i=0;i<marks;i++)pins.push(Math.round(i*(path.length-1)/max(1,marks-1)));
+  } else {
+    for(let i=0;i<=96;i++){
+      const t=i/96;
+      path.push([.09+.82*t,.57-.31*t+.134*sin(t*13)+.081*sin(t*25)]);
+    }
+    pins.push(0,48,96);
+  }
+  const lengths=path.map(([x,y],i)=>i?Math.hypot(2*w*(x-path[i-1][0]),.74*(y-path[i-1][1])):0);
+  const step=max(.0035,lengths.reduce((a,b)=>a+b,0)/5000);
+  const vermilion=rgb(0xff5729),tar=rgb(0x071c25);
+  for(let i=1;i<path.length;i++){
+    const [a,b]=path[i-1], [c,d]=path[i], samples=Math.ceil(lengths[i]/step);
+    for(let j=0;j<samples;j++){
+      const f=j/samples, [x,y,z]=map(a+(c-a)*f,b+(d-b)*f);
+      dot(x,y,z-.065,tar,.009,.009,.90);
+      dot(x,y,z-.078,vermilion,.0055);
+      dot(x,y-.002,z-.081,cream,.002,.0018,.39);
+    }
+  }
+  for(const i of pins){
+    const [x,y,z]=map(...path[i]);
+    const end=i===0||i===path.length-1;
+    const ink=i===0?rgb(0x3fe7c3):vermilion;
+    const rise=end?.104:.048, r=end?.028:.017;
+    dot(x,y,z-.09,tar,.024,.009);
+    dot(x,y,z-.10,cream,.014,.006);
+    line([x,y,z-.105],[x,y-rise,z-.105],cream,.0028);
+    for(let k=0;k<48;k++){
+      const a=tau*k/48;
+      dot(x+cos(a)*r,y-rise+sin(a)*r,z-.128,cream,.0029);
+      dot(x+cos(a)*r*.54,y-rise+sin(a)*r*.54,z-.123,ink,r*.33);
+    }
+    dot(x,y-rise,z-.137,cream,r*.31);
+    dot(x,y-rise,z-.116,ink,.043,.043,.31);
   }
   // Suspended eight-point compass and a graduated azimuth dial.
   const cx=.765,cy=-.829;
@@ -160,34 +228,36 @@ function atlas({cloud,depth,open,color,alpha,pixel,dot,line,aspect,jitter}:Paint
   return cloud.finish();
 }
 
-export function terrainScene(id:'atlas'|'voxel'|'tide', image:Pixels, depth:Float32Array):GaussianCloud {
+export function terrainScene(id:'atlas'|'voxel'|'tide', image:Pixels, depth:Float32Array,
+  tuning:Tuning={focusX:0,focusY:0,intensity:.5}):GaussianCloud {
   if(depth.length!==image.width*image.height || image.data.length!==depth.length*4 || !depth.every(Number.isFinite)){
     throw new Error('空间照片与深度数据不匹配。');
   }
-  const data=palette(image,depth);
+  const data=palette(image,depth,id==='atlas'?224000:id==='voxel'?218000:216000);
+  const intensity=Number.isFinite(tuning.intensity)?clamp(tuning.intensity):.5;
   if (!image.data.some((v,i)=>i%4===3 && v>0)) return data.cloud.finish();
-  if(id==='atlas')return atlas(data);
-  if(id==='voxel')return voxel(data);
-  return tide(data);
+  if(id==='atlas')return atlas(data,intensity,tuning.route);
+  if(id==='voxel')return voxel(data,intensity);
+  return tide(data,intensity);
 }
 
 // A face-by-face voxel relief. Short oriented strokes fill each exposed plane,
 // so edges stay stepped when rotating instead of becoming a point grid.
-function voxel({cloud,depth,open,color,alpha,pixel,dot,rand,jitter,aspect}:Paint){
+function voxel({cloud,depth,open,color,alpha,pixel,dot,rand,jitter,aspect}:Paint,intensity:number){
   const w=min(.966,max(.57,.79*aspect)), h=min(1.41,max(1,1.8/aspect));
-  const n=Math.round(72*w),m=Math.round(n*h/(2*w)),a=2*w/n;
+  const n=min(83,Math.round(94*w)),m=Math.round(n*h/(2*w)),a=2*w/n;
   function block(x:number,y:number,z:number,r:number,b:number,c:RGB,lit=1){
     const side=r*.43, rise=r*.36;
     const face=scale(c,lit);
     const top=mix(face,rgb(0xfffcea),.34), shade=scale(face,.53);
-    const size=.143*r;
-    for(let i=0;i<5;i++)for(let j=0;j<5;j++){
-      const u=(i+.5)/5, v=(j+.5)/5;
-      dot(x+(u-.5)*r,y+(v-.5)*b,z,face,size,.143*b,1,0,size);
-      if(j<3){
-        const f=(j+.5)/3;
-        dot(x+r*.5+side*f,y+(u-.5)*b-rise*f,z+side*f,shade,.094*r,.151*b,1,0,.096*r);
-        dot(x+(u-.5)*r+side*f,y-b*.5-rise*f,z+side*f,top,.167*r,.078*r,1,0,.096*r);
+    const size=.171*r;
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      const u=(i+.5)/4, v=(j+.5)/4;
+      dot(x+(u-.5)*r,y+(v-.5)*b,z,face,size,.171*b,1,0,size);
+      if(j<2){
+        const f=(j+.5)/2;
+        dot(x+r*.5+side*f,y+(u-.5)*b-rise*f,z+side*f,shade,.141*r,.18*b,1,0,.135*r);
+        dot(x+(u-.5)*r+side*f,y-b*.5-rise*f,z+side*f,top,.19*r,.13*r,1,0,.134*r);
       }
     }
   }
@@ -214,17 +284,55 @@ function voxel({cloud,depth,open,color,alpha,pixel,dot,rand,jitter,aspect}:Paint
     const x=jitter(.93),y=-.7+jitter(.204);
     if (Math.hypot(x-.193,y+.739)>.23) block(x,y,.56,.012,.014,palette[3]);
   }
-  // Read the photo from the remote skyline down to the near edge. Quantize
-  // depth independently of hue so a shadow does not become a hole.
-  for(let j=0;j<m;j++)for(let i=0;i<n;i++){
-    const u=(i+.5)/n,v=(j+.5)/m,x=2*u-1,p=pixel(u,v);
-    if(!alpha(p)||(open&&depth[p]<.018&&v<.63))continue;
-    const raw=mix(color(p),mix(color(pixel(u-.29/n,v)),color(pixel(u+.29/n,v)),.5),.44), l=light(raw);
-    const c=raw.map(t=>Math.round(clamp(.014+1.04*l+1.75*(t-l))*9)/9) as RGB;
-    const d=Math.round(depth[p]*18)/18, z=.34-.67*d-.155*v-.09*x;
-    const bend=-.033*x+(.521-ground(x))*(1-v*v*v);
-    const y=ground(x)-(1-v)*(h+.019)+bend-.013*(d-.4);
-    block(x*w,Math.round(y/a)*a,z,a,a*1.02,c,.93+.11*rand());
+  // Estimate a distant reference for each row. A closer silhouette above
+  // that plane (e.g. a building in front of a mountain) can be extruded
+  // independently of its surroundings without treating darkness as height.
+  const horizon=new Float32Array(m),row=new Float32Array(n);
+  for(let j=0;j<m;j++){
+    for(let i=0;i<n;i++)row[i]=depth[pixel((i+.5)/n,(j+.5)/m)];
+    horizon[j]=row.sort()[floor(n*.19)];
+  }
+  // A column has a fixed maximum height. Keep its closest sample per course
+  // before filling any gaps, so alternating near/far pixels cannot exhaust
+  // the cloud budget and cut off later columns.
+  type Brick={z:number,c:RGB,j:number};
+  const zero=Math.ceil(1.01/a), column:Array<Brick|undefined>=Array(zero+Math.ceil(.61/a)+1);
+  for(let i=0;i<n;i++){
+    const u=(i+.5)/n,x=2*u-1;
+    column.fill(undefined);
+    for(let j=0;j<m;j++){
+      const v=(j+.5)/m,p=pixel(u,v);
+      if(!alpha(p)||(open&&depth[p]<.018&&v<.63))continue;
+      const raw=mix(color(p),mix(color(pixel(u-.27/n,v)),color(pixel(u+.27/n,v)),.5),.34),l=light(raw);
+      const c=raw.map(t=>Math.round(clamp(-.026+1.12*l+1.83*(t-l))*12)/12) as RGB;
+      const d=Math.round(depth[p]*24)/24;
+      // Thin details like fence posts should not grow into towers.
+      const proximity=(du:number)=>smooth((depth[pixel(u+du/n,v)]-horizon[j]-.048)/.142);
+      const support=(proximity(-2)+proximity(-1)+proximity(1)+proximity(2))*.25;
+      const landmark=proximity(0)*(.22+.78*support)*smooth((.72-v)/.23)*smooth(v/.17);
+      const z=.34-.67*d-.155*v-.09*x-landmark*(.12+.22*intensity);
+      const bend=-.033*x+(.521-ground(x))*(1-v*v*v);
+      const lift=intensity*(.25*landmark+.134*(1-v));
+      const row=zero+Math.round(max(-1.01,ground(x)-(1-v)*(h-.051)+bend-lift)/a);
+      if(!column[row]||column[row].z>z)column[row]={z,c,j};
+    }
+    let last=-1;
+    for(let k=0;k<column.length;k++){
+      const brick=column[k];
+      if(!brick)continue;
+      const prev=column[last];
+      // Fill disoccluded courses with shaded masonry, keeping transparent
+      // gaps in cut-out photographs. Use a brighter edge on a raised roof.
+      if(prev&&brick.j===prev.j+1)for(let t=last+1;t<k;t++){
+        const f=(t-last)/(k-last),shade=(i+2*t)%5===0?.84:1;
+        const ink=mix(prev.c,brick.c,f);
+        block(x*w,(t-zero)*a,prev.z+(brick.z-prev.z)*f,a,a*1.02,ink,shade);
+      }
+      const roof=prev&&prev.z-brick.z>.095;
+      const tint=roof?mix(brick.c,rgb(0xffdfab),.24):brick.c;
+      block(x*w,(k-zero)*a,brick.z,a,a*1.02,tint,1.01-.065*(k%2)+.049*sin(i*4+k));
+      last=k;
+    }
   }
   // The cliff beneath the image has staggered basalt columns and an eroded
   // underside, with a separate turf course sampled from the photo.
@@ -250,6 +358,13 @@ function voxel({cloud,depth,open,color,alpha,pixel,dot,rand,jitter,aspect}:Paint
       block(x*w+r*i,base-r*(j+2),-.79-r*(.52*abs(i)+.1*j),r,r,ink,.95+j*.057+jitter(.079));
     }
   }
+  // Wildflowers add a finer course at the rim.
+  for(let i=0;i<22;i++){
+    const x=jitter(.96), y=ground(x)-.033*x-.036;
+    const r=.009+rand()*.007;
+    block(x*w,y-r,-.787,r*.53,r*2,rgb(0x297442));
+    block(x*w,y-r*2,-.8,r,r,rgb(i%2?0xffb523:0xff6852));
+  }
   // Pixel-scale glints.
   for(let i=0;i<75;i++){
     const x=jitter(1.075),y=jitter(.86),z=.67*rand();
@@ -263,12 +378,15 @@ function voxel({cloud,depth,open,color,alpha,pixel,dot,rand,jitter,aspect}:Paint
 
 // A shared shoreline for the subject and its mirror image. Farther reflections
 // break into horizontal glints as the reconstructed camera approaches the water.
-function tide({cloud,depth,open,color,alpha,pixel,dot,line,aspect,rand,jitter}:Paint){
-  const width=min(1.047,max(.66,.87*aspect)), height=min(1.09,max(.78,1.48/aspect));
-  const sea=.086, sunset=.285;
+function tide({cloud,depth,open,color,alpha,pixel,dot,line,aspect,rand,jitter}:Paint,intensity:number){
+  const width=min(1.047,max(.66,.87*aspect)), height=min(1.31,max(1.04,1.79/aspect));
+  // A waterline is a cut through the photo, not a vertical stretch. Keep the
+  // skyline fixed and take the reflected samples from above the new cut.
+  const cut=1-.38*intensity, sea=.293-height*(1-cut), sunset=.285;
+  const extent=.987-sea, shoreZ=-.395;
   const dusk=rgb(0x202240),apricot=rgb(0xff9267),yellow=rgb(0xffdf9a),plum=rgb(0x4a2542),cream=rgb(0xfff2c7);
   const ring=(u:number,v:number)=>.94+.06*sin(18*u+4*v)+.024*sin(38*u+3*v);
-  const sunY=open?-.51:-.58;
+  const sunY=open?-.541:-.62;
   for(let j=0;j<180;j++){
     const angle=tau*rand(),r=.36+.091*rand(),s=.084+rand()*.085;
     dot(sunset+cos(angle)*r,sunY+sin(angle)*r,.891,apricot,s,s,.063,0,.014);
@@ -291,45 +409,62 @@ function tide({cloud,depth,open,color,alpha,pixel,dot,line,aspect,rand,jitter}:P
       dot(mid+t*length,base+.011*t+e*jitter(.009)+.007*sin(4*t+k),.585+.04*rand(),tone,.022,.0012+rand()*.002,e*.56);
     }
   }
-  const n=426,m=255;
+  const n=442,m=268;
+  const reflectedSun=(x:number,dist:number)=>{
+    const t=(x-sunset)**2+(sea-dist*height-sunY)**2;
+    return smooth((sunR*sunR+.027-t)/.055);
+  };
   for(let j=0;j<m;j++)for(let i=0;i<n;i++){
-    const u=(i+.5)/n,v=(j+.5)/m,p=pixel(u,v),d=depth[p],a=alpha(p);
+    const u=(i+.5)/n,v=cut*(j+.5)/m,p=pixel(u,v),d=depth[p],a=alpha(p);
     if(!a)continue;
-    const x=(u*2-1)*width, y=sea-height*(1-v), z=.43-.674*d-.297*v;
-    const outer=ring(u,v)-abs(x/width)-.21*(1-v)**2;
-    const mask=smooth((outer+jitter(.055))/.13)*smooth((v+.023*sin(16*u)+jitter(.019))/.091);
+    const dist=cut-v, x=(u*2-1)*width, y=sea-height*dist;
+    const z=shoreZ+(.43-.674*d-.297*v-shoreZ)*smooth(dist/.124);
+    const outer=ring(u,v)-abs(x/width)-.17*(1-v)**2;
+    const edge=smooth((outer+jitter(.043))/.114);
+    const mask=edge*smooth((v+.023*sin(16*u)+jitter(.019))/.091);
     const sky=open?(1-smooth((d-.005)/.016))*(1-smooth((v-.49)/.26)):0;
     const envelope=mask*a*(1-sky);
     const raw=color(p),l=light(raw);
-    const t=clamp(.27+(.38-.28*d)*Math.exp(-((x-sunset)**2)*2.9));
+    const t=clamp(.16+(.36-.31*d)*Math.exp(-((x-sunset)**2)*2.9));
     const ink=mix(raw,mix(dusk,yellow,l),t);
-    const tone:RGB=[ink[0]*1.15+.098*(1-d),ink[1]*.91,ink[2]*.83+.04];
-    const rim=1-.56*smooth((v-.75)/.24);
-    if(envelope>.035)dot(x,y,z,scale(tone,rim),width*.00381,height*.00325,envelope,0,.005);
+    const tone:RGB=[ink[0]*1.15+.085*(1-d),ink[1]*.90,ink[2]*.87+.034];
+    if(envelope>.035)dot(x,y,z,scale(tone,.64+.36*smooth(dist/.061)),width*.00366,height*cut*.00297,envelope,0,.005);
     if(i%2)continue;
-    const dist=1-v,ripple=sin(181*v+sin(x*14))*sin(68*v+x*17);
-    const mx=x+(.008+.026*dist)*(ripple+jitter(.76)), my=sea+.003+dist*.854+jitter(.004);
-    const mz=-.28-.62*dist;
-    const fade=mask*a*smooth((.91-dist-.18*abs(mx)+jitter(.108)+.038*sin(24*mx))/.23);
-    const mirror=mix(tone,mix(plum,apricot,.09+.11*ripple),.24+.14*dist);
-    const glow=Math.exp(-((mx-sunset)**2)/(.013+.069*dist));
-    const lamp=glow*max(0,(sky*.51+.26+jitter(.5))*(.88-.5*dist));
-    const tint=mix(mirror,yellow,lamp*1.27);
-    dot(mx,my,mz,scale(tint,.74+jitter(.22)),.006+rand()*(.012+.019*dist),.0018+rand()*.0015,fade*.84);
+    // Shallow ripples get wider and more irregular towards the viewer. Mirror
+    // from the sampled mountain silhouette, so the sun only shows in open sky.
+    const travel=dist/cut,ripple=sin(183*dist+sin(x*14))*sin(71*dist+x*17);
+    const mx=x+(.001+.023*travel)*(ripple+jitter(.5));
+    const my=sea+.002+dist*height*.926+(.0007+.008*travel)*(ripple+jitter(.6));
+    const tLake=(my-sea)/extent, mz=shoreZ-.67*tLake;
+    const edgeFade=smooth((v-.12*abs(mx)+jitter(.052)+.034*sin(mx*21))/.156);
+    const fade=edge*a*edgeFade*smooth((1-tLake-.118*abs(mx)+jitter(.072)+.035*sin(21*mx))/.212);
+    const mirror=mix(tone,mix(plum,apricot,.04+.16*ripple),.16+.18*travel);
+    const disc=reflectedSun(mx,dist+ripple*.023+jitter(.01));
+    const skyTone=mix(rgb(0x513352),mix(apricot,yellow,.38+ripple*.23),disc*clamp(.73+.43*ripple));
+    const wash=mix(mirror,skyTone,sky*.87);
+    const glow=Math.exp(-((mx-sunset)**2)/(.005+.056*tLake));
+    const tint=mix(wash,apricot,glow*.46*(1-travel*.41));
+    dot(mx,my,mz,scale(tint,.79+jitter(.108)),.0064+rand()*(.002+.018*travel),.00175+rand()*.0011,fade*.93);
+  }
+  // Shoreline contact shadows with broken copper edges.
+  for(let i=0;i<360;i++){
+    const x=(i/180-1)*width*.876;
+    dot(x,sea,shoreZ-.012,dusk,.009,.0043,.81);
+    if(sin(28*x)+.6*cos(91*x)>.16)dot(x,sea+.005,shoreZ-.022,apricot,.008,.001,.54);
   }
   // Reflection of the illuminated solar disc broken into staggered ribbons.
   for(let i=0;i<1250;i++){
     const t=rand(),spread=.02+.092*t;
     const x=sunset+jitter(spread)+.028*sin(t*181);
-    dot(x,sea+.008+t*.672,-.34-.675*t,mix(yellow,cream,rand()),
-      .003+.022*rand(),.00075+.00067*rand(),(.095+.46*rand())*(1-.7*t));
+    dot(x,sea+.008+t*min(height*cut*.86,extent*.873),shoreZ-.057-.675*t,mix(yellow,cream,rand()),
+      .003+.022*rand(),.00075+.00067*rand(),(.084+.51*rand())*(1-.7*t));
   }
   for(let i=0;i<4200;i++){
     const t=rand(),x=jitter(width)*(1-.21*t*t);
     const ridge=sin(t*211+sin(22*x))*sin(x*8+t*306);
     const strength=Math.exp(-((x-sunset)**2)/(.006+.06*t));
     const ink=mix(apricot,cream,strength);
-    dot(x,sea+t*.803,-.311-.646*t,ink,.004+rand()*.028,.0009,
+    dot(x,sea+t*min(extent*.922,height*cut*.868),shoreZ-.036-.63*t,ink,.004+rand()*.028,.0009,
       max(0,ridge+.21)*(.097+strength*.91)*(1-t*.78));
   }
   // Reed silhouettes break the water line. Their reflected stems are flecked
@@ -337,7 +472,7 @@ function tide({cloud,depth,open,color,alpha,pixel,dot,line,aspect,rand,jitter}:P
   for(const dir of [-1,1])for(let k=0;k<91;k++){
     const root=dir*width*(.57+rand()*.45),y=sea+.048+jitter(.032);
     const rise=.034+.38*rand()*(abs(root/width)-.47)*1.52;
-    const lean=jitter(.092),z=-.38-rand()*.15;
+    const lean=jitter(.092),z=shoreZ-.106-rand()*.15;
     const reed=mix(rgb(0x140f26),rgb(0x70322e),rand()*.64);
     for(let j=0;j<=22;j++){
       const t=j/22,x=root+lean*t*t;

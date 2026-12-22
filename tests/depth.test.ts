@@ -63,7 +63,7 @@ describe('monocular relative depth', () => {
   });
 });
 
-// Opt in with the pinned local file. CI does not need network access or a 27 MB fixture.
+// Source-only tests can omit weights. Release CI always provides the verified file.
 it.skipIf(!process.env.TRAVEL_DEPTH_MODEL)('runs the verified quantized ONNX on one CPU worker', async () => {
   const weights = await readFile(process.env.TRAVEL_DEPTH_MODEL!);
   const bytes = Uint8Array.from(weights).buffer;

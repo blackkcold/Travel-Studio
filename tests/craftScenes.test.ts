@@ -28,6 +28,28 @@ describe('photo miniatures', () => {
       const other = craftScene(id, silhouette, depth);
       expect(scene.colors.some((c, i) => i % 4 !== 3 && c - other.colors[i] > .3)).toBe(true);
     });
+
+    it(`${id} changes both relief and pigment within the point budget at either extreme`, () => {
+      const photo = { ...image, data: image.data.map((_, i) => [65, 128, 163, 255][i % 4]) };
+      const render = (intensity: number) => craftScene(id, photo, depth, { focusX: 0, focusY: 0, intensity });
+      const low = render(0), high = render(1);
+      for (const cloud of [low, high]) {
+        expect(cloud.count).toBeLessThan(215_000);
+        expect(cloud.positions.length).toBe(cloud.count * 3);
+        expect(cloud.positions.every(Number.isFinite)).toBe(true);
+        expect(cloud.colors.every(c => c >= 0 && c <= 1)).toBe(true);
+      }
+
+      // Measure the photo surface before the decorations and flakes.
+      let relief = 0, pigment = 0;
+      for (let i = 0; i < 100_000; i++) {
+        const z = 3 * i + 2, r = 4 * i;
+        if (Math.abs(low.positions[z] - high.positions[z]) > .01) relief++;
+        if (Math.abs(low.colors[r] - high.colors[r]) > .065) pigment++;
+      }
+      expect(relief).toBeGreaterThan(10_000);
+      expect(pigment).toBeGreaterThan(10_000);
+    });
   }
 
   it('rejects mismatched depth and skips an empty source before adding ornament', () => {

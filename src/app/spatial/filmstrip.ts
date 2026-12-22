@@ -4,8 +4,10 @@ import type { GaussianCloud } from './types';
 /** A continuous, bent 35 mm strip. The middle negative is lifted away from
  * the acetate by the measured depth. Two adjacent contact prints wrap over
  * the ends. The perforations are empty space, not black painted dots. */
-export function filmstrip(image:Pixels, depth:Float32Array):GaussianCloud {
-  const {width:w,height:h,data}=image;
+export function filmstrip(image:Pixels, depth:Float32Array,intensity=.5,sides:Pixels[]=[]):GaussianCloud {
+  const {width:w,height:h}=image;
+  const curl=Math.max(0,Math.min(1,intensity));
+  const flex=.45+1.1*curl;
   const cloud=new Cloud(235000);
   const {floor,sin,cos,PI,abs,min,max}=Math;
   const tau=2*PI;
@@ -17,9 +19,9 @@ export function filmstrip(image:Pixels, depth:Float32Array):GaussianCloud {
   }
   function ribbon(t:number,v:number,delta:number){
     const u=min(1,max(-1,t)), sign=t<0?-1:1, fold=abs(t-u);
-    const z=-.18*cos(3.02*u)+.09*u+.24*sin(fold*4.8)+delta;
+    const z=(-.18*cos(3.02*u)+.09*u+.24*sin(fold*4.8))*flex+delta;
     const x=u*.83+sign*.38*sin(4*fold);
-    const y=-.19*u+.065*sin(3.2*u)-sign*(.26*fold+.10*sin(fold*3.5));
+    const y=-.19*u+.065*flex*sin(3.2*u)-sign*(.26*fold+.10*sin(fold*3.5));
     const taper=1-.085*u*u-.24*fold;
     return [x+.038*v,y+v*taper,z];
   }
@@ -28,7 +30,9 @@ export function filmstrip(image:Pixels, depth:Float32Array):GaussianCloud {
     const t=(i+.5)*3.16/764-1.58;
     const d=abs(t),isMain=d<.98, sign=t<0?-1:1;
     const u=(d-1)*sign;
-    const filmX=isMain?t*.5/.98+.5:t<0?1+u*.87:u*.87;
+    const adjacent=isMain?undefined:sides[t<0?0:1];
+    const {data}=adjacent??image;
+    const filmX=isMain?t*.5/.98+.5:adjacent?.5+u*.87:t<0?1+u*.87:u*.87;
     const perforation=abs((i+4)%22-11);
     const shade=.35+.34*cos(t*3.2)+.31*sin(t*5.73);
     const sparkle=.38+.60*cos(3.6*t+.17)**28;
@@ -51,12 +55,14 @@ export function filmstrip(image:Pixels, depth:Float32Array):GaussianCloud {
       }
       if(!data[b+3])continue;
       const lum=.21*rgb[0]+.70*rgb[1]+.09*rgb[2];
-      const lift=-(.018+.155*depth[p]);
+      const lift=-(.018+(isMain?.155*depth[p]:0));
       const [x,y,z]=ribbon(t,(v-.5)*1.24,lift);
-      const sepia=isMain?min(.99,max(0,1.14*lum-.046)):1-lum;
+      const grain=.013*sin(i*341.3+j*981.1+sin(i+j)*87);
+      const sepia=isMain||adjacent?min(.99,max(0,1.14*lum-.046+grain)):1-lum;
       const col=night.map((n,k)=>n*(1-sepia)+[1,.95,.79][k]*sepia) as Color;
       const flare=.47*Math.exp(-((t+.97)**2/.011+(v-.46)**2/.053));
-      for(let k=0;k<3;k++)col[k]=col[k]*(isMain?1:.54)+rose[k]*flare;
+      const gleam=.032*Math.exp(-((t-.57)**2/.046))*(.3+curl);
+      for(let k=0;k<3;k++)col[k]=col[k]*(isMain?1:adjacent?.77:.54)+rose[k]*flare+ice[k]*gleam;
       mark(x,y,z,col,.0030,.0034,data[b+3]/255);
     }
     if(i%3===0){

@@ -8,7 +8,7 @@ const evidence={timestamp,kind:'live-public-provider-smoke',node:process.version
 async function get(url,label) {
   const start=performance.now();
   try {
-    const response=await fetch(url,{signal:AbortSignal.timeout(30_000),headers:{'User-Agent':'Travel-Studio/1.0.0 (+https://github.com/blackkcold/Travel-Studio)','Accept':'application/json,image/*;q=0.9,*/*;q=0.1'},redirect:'error'});
+    const response=await fetch(url,{signal:AbortSignal.timeout(30_000),headers:{'User-Agent':'Travel-Studio/1.1.0 (+https://github.com/blackkcold/Travel-Studio)','Accept':'application/json,image/*;q=0.9,*/*;q=0.1'},redirect:'error'});
     const bytes=new Uint8Array(await response.arrayBuffer());
     const result={label,url,status:response.status,contentType:response.headers.get('content-type'),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),durationMs:Math.round(performance.now()-start),ok:response.ok};
     evidence.results.push(result);

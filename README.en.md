@@ -1,50 +1,64 @@
 # Travel Studio
 
-Turn local photos and visited places into travel keepsakes you can edit, export and reopen.
+[![Quality](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml/badge.svg)](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml) [![Release](https://img.shields.io/github/v/release/blackkcold/Travel-Studio)](https://github.com/blackkcold/Travel-Studio/releases/latest) [![Pages](https://github.com/blackkcold/Travel-Studio/actions/workflows/pages.yml/badge.svg)](https://blackkcold.github.io/Travel-Studio/) [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Open web app (after Pages is enabled)](https://blackkcold.github.io/Travel-Studio/) · [中文](README.md) · [Download](https://github.com/blackkcold/Travel-Studio/releases/latest) · [Acceptance evidence](docs/ACCEPTANCE.md)
+**Turn travel photos into spatial albums, map prints and editable trip layouts.** Import a photo and drag to see the foreground shift against the mountains. No GPS required.
 
-The GitHub Pages edition runs without Node.js. Maps, editing, export, and browser-local storage remain available; the **optional local AI gateway is not hosted**. Data do not sync with `127.0.0.1`; transfer by exporting/importing `.travelstudio` packages.
+[Open in browser](https://blackkcold.github.io/Travel-Studio/) · [Download](https://github.com/blackkcold/Travel-Studio/releases/latest) · [Guide in Chinese](docs/USER_GUIDE.md) · [简体中文](README.md)
 
-## Run
+## One photograph, ten scenes
 
-Download and extract `Travel-Studio-VERSION.zip` from Releases. Install **Node.js 24**, run `start.bat` on Windows, `start.command` on macOS, or `sh start.sh` on Linux. Open **http://127.0.0.1:4173**.
+| Paper theatre | Snow globe | Mirror lake | Gilded fan | Relief map |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Paper theatre](public/scenes/theatre.webp) | ![Snow globe](public/scenes/globe.webp) | ![Mirror lake](public/scenes/tide.webp) | ![Gilded fan](public/scenes/fan.webp) | ![Relief map](public/scenes/atlas.webp) |
 
-From source:
+| Film strip | Rose window | Block valley | Aurora | Ringed planet |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Film strip](public/scenes/filmstrip.webp) | ![Rose window](public/scenes/cathedral.webp) | ![Block valley](public/scenes/voxel.webp) | ![Aurora](public/scenes/silk.webp) | ![Ringed planet](public/scenes/orbit.webp) |
+
+[Source and rendering notes](docs/DEPTH_MODEL.md#样片) · All ten images were rendered in Travel Studio from the same viewpoint.
+
+1. Select **从照片开始** to import your photos. The browser builds a separate 3D Gaussian scene for each image locally.
+2. In **空间相册**, choose the photo, floating island or one of ten scenes under **探索造型**. Select **调整** to reframe or tune the material. The camera starts still. Drag to orbit and double-click to reset.
+3. Export a PNG, a six-second camera move or Gaussian PLY. Single-view depth works best at small angles. Occluded surfaces are incomplete. PLY retains Gaussian attributes but omits the high-resolution texture and display filters.
+
+## Plan, compose and save
+
+| Feature | What you can do |
+| --- | --- |
+| Travel map | Read EXIF, confirm places, retain repeat visits, filter by date or distance and explore vector maps, buildings and terrain |
+| Map prints | Blend roads and terrain with photos, trace a skyline and export landscape or portrait prints and animated flips |
+| Layouts | Start with six families and twelve layouts. Edit, lock, undo and export images or flat print files |
+| Portability | Autosave locally and back up the whole project or one artwork as a `.travelstudio` file. Browser storage is separate for each origin |
+
+## Start
+
+**Web**　[Open the web app](https://blackkcold.github.io/Travel-Studio/). No account or paid key is needed. The viewer requires WebGL 2 and loads a roughly 27 MB model on first use. Live maps and search need internet access.
+
+**Local**　Extract the [latest package](https://github.com/blackkcold/Travel-Studio/releases/latest), install Node.js 24 and run `start.bat` on Windows, `start.command` on macOS or `sh start.sh` on Linux. Visit <http://127.0.0.1:4173>. The package includes the verified depth model for offline use.
+
+**Privacy**　Spatial reconstruction runs on your device. Project archives contain originals and location data. Review optional visit lines and adjacent images before sharing. The optional AI gateway requires [local configuration and explicit permission](docs/DEPLOYMENT.md). GitHub Pages has no gateway.
+
+## Run from source
 
 ```sh
 npm ci
+bash scripts/prepare-depth.sh
 npm run build
 npm start
 ```
 
-Import photos or confirm a place, select and order visits, compose an artwork, then export an image or download an editable `.travelstudio` project. The core workflow needs no account or paid API key.
-
-**Spatial album** builds a Gaussian scene for each photo on the device, including images without GPS. The first use loads a 27 MB depth model. The camera starts still. Drag to orbit, compare with the original or choose a small horizontal sweep. Explore ten sculpted scenes in addition to the photo and island views. Export Gaussian PLY, PNG or a six-second camera move. PLY stores geometry and per-splat color. The high-resolution photo projection in the two base views is specific to the app. Natural, oil, stardust and cyanotype looks share the same geometry. Monocular depth is relative and occluded surfaces are estimates. See [model provenance and offline setup](docs/DEPTH_MODEL.md).
-
-## Features
-
-- Real vector maps, DEM terrain, building extrusion and separate atlas/artwork cameras.
-- Local EXIF import; independent photos, places and visits; repeated visits and explicit unknown time/location evidence.
-- Six template families, twelve structures, six art styles with two palettes each.
-- Automatic, assisted and free layouts; independent position, size and crop constraints; undo/redo.
-- Nondestructive local photo recipes and optional, separately authorized AI processing.
-- PNG, JPEG and WebP up to a 4096-pixel long edge; transparent presentation and physical-size print exports.
-- IndexedDB recovery, integrity-checked full or artwork-only project packages, permitted map snapshots and versioned declarative extensions.
-
-Online maps/search require network access. Reopening a saved map snapshot does not provide complete offline map editing. Photos stay local unless a user explicitly enables an AI purpose. Project files contain original photos and locations; share exported images when you do not intend to share that source material.
-
-## Documentation
-
-[Deployment and optional AI](docs/DEPLOYMENT.md) · [Project format](docs/FORMAT.md) · [Extension examples](examples/extensions) · [Architecture](docs/ARCHITECTURE.md) · [Component inventory](docs/COMPONENTS.md)
-
-The [acceptance record](docs/ACCEPTANCE.md) distinguishes executed browser tests, synthetic fixtures and unverified physical-device/performance targets.
+### Development and checks
 
 ```sh
 npm run check
+npm run licenses -- --check
+export TRAVEL_DEPTH_MODEL=public/models/depth-anything-v2-small-uint8.onnx
 npm test
 npx playwright install chromium
 npm run test:e2e
 ```
 
-MIT License. See [third-party notices](docs/THIRD_PARTY_NOTICES.md) and [map/service policies](docs/PROVIDERS.md).
+[Depth](docs/DEPTH_MODEL.md) · [Architecture](docs/ARCHITECTURE.md) · [Project format](docs/FORMAT.md) · [Extensions](examples/extensions) · [Acceptance](docs/ACCEPTANCE.md) · [Changelog](CHANGELOG.md)
+
+[MIT](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Map services](docs/PROVIDERS.md) · [Depth model](public/models/NOTICE.txt)

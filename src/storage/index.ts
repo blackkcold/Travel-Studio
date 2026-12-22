@@ -1,7 +1,7 @@
 import { spatialCache } from './spatial';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { zip, unzip, strToU8, strFromU8 } from 'fflate';
-import { assertValidProject, collectAssetReferences, migrateProject, newId, validateProject } from '../domain';
+import { APP_VERSION, assertValidProject, collectAssetReferences, migrateProject, newId, validateProject } from '../domain';
 import type { ProjectDocument, AssetManifest, WorkspaceState, PhotoRecord, PlaceRecord, VisitRecord } from '../domain';
 
 export type AssetInput = Omit<AssetManifest, 'id' | 'hash' | 'byteLength' | 'mime'> & { mime?: string };
@@ -262,7 +262,7 @@ export async function exportProjectPackage(project: ProjectDocument, assets: Ass
   }
   const entries: PackageEntry[] = [];
   for (const [path, bytes] of Object.entries(files)) entries.push({ path, byteLength: bytes.length, hash: await hashBytes(bytes), ...entryMeta[path] });
-  const manifest: PackageManifest = { format: 'travelstudio', containerVersion: 1, appVersion: options.appVersion ?? '1.0.0', projectId: snapshot.id, schemaVersion: snapshot.schemaVersion, mode: options.artworkId ? 'artwork' : 'full', createdAt: new Date().toISOString(), entries };
+  const manifest: PackageManifest = { format: 'travelstudio', containerVersion: 1, appVersion: options.appVersion ?? APP_VERSION, projectId: snapshot.id, schemaVersion: snapshot.schemaVersion, mode: options.artworkId ? 'artwork' : 'full', createdAt: new Date().toISOString(), entries };
   files['manifest.json'] = jsonBytes(manifest);
   options.signal?.throwIfAborted();
   const bytes = await zipAsync(files);

@@ -1,3 +1,4 @@
+import {defaults,type SceneOptions} from './tuning';
 import type { Scene } from './scenes';
 import type { PhotoRecord } from '../../domain';
 import type { AssetStore, DepthField, spatialCache } from '../../storage';
@@ -18,7 +19,7 @@ async function pixels(assets:AssetStore,photo:PhotoRecord) {
   if(!blob)throw new Error('找不到照片，请重新导入。');
   return createImageBitmap(blob);
 }
-function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal):Promise<GaussianCloud>{
+function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal,options:SceneOptions=defaults):Promise<GaussianCloud>{
   if(signal.aborted){bitmap.close();return Promise.reject(aborted());}
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('./lift.worker.ts',import.meta.url),{type:'module'});
@@ -28,7 +29,7 @@ function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal
     signal.addEventListener('abort',cancel,{once:true});
     worker.onmessage=({data})=>{stop();if(data.error)reject(new Error(data.error));else resolve(data.cloud);};
     worker.onerror=()=>{stop();reject(new Error('无法启动本地建模线程。'));};
-    worker.postMessage({bitmap,field,scene},[bitmap]);
+    worker.postMessage({bitmap,field,scene,options},[bitmap]);
   });
 }
 
@@ -153,7 +154,7 @@ export class SpatialQueue {
       this.running=undefined;void this.pump();
     }
   }
-  async scene(photo:PhotoRecord,scene:Scene,signal:AbortSignal){
+  async scene(photo:PhotoRecord,scene:Scene,signal:AbortSignal,options:SceneOptions=defaults,neighbors:PhotoRecord[]=[]){
     const id=photo.assetId;
     if(scene==='space'&&this.last?.id===id)return this.last.cloud;
     const field=await this.field(id);
@@ -162,6 +163,17 @@ export class SpatialQueue {
       this.set(id,{stage:'failed',error:'本机深度缓存已清除，请重新生成。'});
       throw new Error('本机深度缓存已清除，请重新生成。');
     }
-    return lift(await pixels(this.assets,photo),field,scene,signal);
+    if(scene==='filmstrip'&&options.personal&&neighbors.length===2){
+      const sides:Blob[]=[];
+      for(const p of neighbors){
+        if(sides.length&&p.assetId===neighbors[0].assetId){sides.push(sides[0]);continue;}
+        const blob=(p.proxyAssetId&&await this.assets.getAsset(p.proxyAssetId))||await this.assets.getAsset(p.assetId);
+        signal.throwIfAborted();
+        if(!blob)throw new Error('找不到相邻照片，请关闭相邻画面或重新导入。');
+        sides.push(blob);
+      }
+      options={...options,neighbors:sides};
+    }
+    return lift(await pixels(this.assets,photo),field,scene,signal,options);
   }
 }

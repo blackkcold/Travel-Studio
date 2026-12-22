@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: bash scripts/prepare-depth.sh
       - name: Build GitHub Pages edition without a server gateway
         run: npm run build
         env:

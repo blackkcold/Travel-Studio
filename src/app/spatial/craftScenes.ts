@@ -20,7 +20,14 @@ function tone(palette: RGB[], v: number) {
   return blend(palette[floor(i)], palette[floor(i) + 1], i - floor(i));
 }
 
-export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth: Float32Array): GaussianCloud {
+export function craftScene(
+  id: 'theatre' | 'globe' | 'fan',
+  image: Pixels,
+  depth: Float32Array,
+  tuning = { focusX: 0, focusY: 0, intensity: 0.5 },
+): GaussianCloud {
+  // Source framing is shared across scene types, before this material pass.
+  const strength = Number.isFinite(tuning.intensity) ? clamp(tuning.intensity) : 0.5;
   const { width: w, height: h, data } = image;
   if (
     !Number.isSafeInteger(w) ||
@@ -34,10 +41,15 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
   )
     throw new Error('照片与深度数据不匹配。');
   if (!data.some((v, i) => i % 4 === 3 && v > 0)) return new Cloud(0).finish();
-  const cloud = new Cloud(245000);
+  const capacity = id === 'fan' ? 184000 : id === 'globe' ? 205000 : 215000;
+  const cloud = new Cloud(capacity);
   let state = 2603;
   const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
   const noise = () => 2 * rand() - 1;
+  // Separate the texture sequence from ornament placement. Changing the
+  // gilding or snow slider must never move the branches, firs or tassels.
+  let textureSeed = 517;
+  const grain = () => (textureSeed = (Math.imul(textureSeed, 22695477) + 1) >>> 0) / 4294967296;
   const aspect = w / h;
   const portrait = aspect < 1;
   let scaleX = 1,
@@ -95,6 +107,11 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
   }
 
   function fan() {
+    const parchment = blend(hex(0xe1ece1), hex(0xe1a34b), strength);
+    const border = blend(hex(0x655242), gold, clamp(strength * 1.62));
+    const mineral = blend(hex(0x19384b), hex(0x2d3b27), strength);
+    const pitch = 0.068 + 0.072 * strength;
+    const foil = hex(0xffce64);
     const pivot = 0.544,
       spread = 1.172,
       folds = 18,
@@ -107,6 +124,8 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
         f = q - floor(q);
       return 1 - abs(f * 2 - 1);
     };
+    // Both the metallic specular band and the paper grain follow each pleat.
+    // Deposit sparse flecks close to the fold ridges, not over the photo centre.
     for (let i = 0; i < 670; i++)
       for (let j = 0; j < 238; j++) {
         const u = (i + 0.5) / 670,
@@ -115,25 +134,54 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
           r = outer - (outer - inner) * v;
         const [x, y] = ray(a, r),
           crease = paper(a);
-        const span = portrait ? max(0.37, aspect * 0.55) : 1;
+        const span = portrait ? max(0.325, aspect * 0.46) : 1;
         const aX = x / span;
         const pX = 0.5 + 0.49 * aX;
         const pY = 1 - (1 - clamp((y + 0.635 - 0.267 * x * x) * (portrait ? 1.46 : 1.245) + 0.007)) * (1 - v * 0.08);
         const py = min(pY, 0.968 - 0.016 * cos(24 * x)) + 0.012 * sin(66 * x + v * 84) * v ** 3;
         // Fade the edge of a vertical portrait into the silk instead of stretching
         // the central subject across the full sweep of the fan.
-        const fade = clamp((1 - abs(aX)) * 6);
+        const edge = clamp((1 - abs(aX) + (portrait ? 0.048 * sin(23 * x + 12 * y) : 0)) * (portrait ? 3.4 : 6));
+        const fade = edge * edge * (3 - 2 * edge);
         const { color, lum, d, opacity } = pixel(pX, py);
         const wash = clamp(0.53 + (lum - 0.49) * 1.54 + (0.4 - d) * 0.17);
-        let c = blend(ivory, blend(tone(silk, wash), color, 0.115), opacity);
+        const lightSide = Math.sign(sin(u * folds * tau));
+        const weave = 0.023 * cos(r * 1120 + sin(65 * x)) + 0.016 * sin(a * 2450);
+        const sheen = bell((a + 0.55 * lightSide - 0.04) / 0.36);
+        const leaf = bell((v - 0.023) / 0.082) + bell((v - 0.967) / 0.065);
         const cloudBand = max(1 - fade, clamp((0.042 - d) * 32) * clamp((0.55 - v) * 5));
-        c = blend(c, blend(hex(0xe3bd7d), ivory, v * 1.4), cloudBand * 0.94);
-        if ((x - 0.347) ** 2 + (y + 0.461) ** 2 < 0.071 ** 2 && cloudBand > 0.5) c = hex(0xc54727);
-        const light = 0.79 + 0.21 * crease + 0.118 * Math.sign(sin(u * folds * tau)) + noise() * 0.044;
-        if (j < 6 || j > 231 || j === 10 || j === 227 || i < 3 || i > 666) c = gold;
+        let pigment = blend(tone(silk, wash), color, 0.108);
+        pigment = blend(pigment, blend(mineral, ivory, wash ** 1.34), clamp(1 - strength * 2) * 0.8);
+        pigment = blend(pigment, blend(hex(0x341e1a), foil, wash ** 1.2), clamp(2 * strength - 1) * 0.82);
+        const ricePaper = blend(parchment, ivory, clamp(0.16 + v - 0.37 * strength));
+        let c = blend(ivory, blend(pigment, ricePaper, cloudBand * 0.965), opacity);
+        const redSun = (x - 0.347) ** 2 + (y + 0.461) ** 2 < 0.071 ** 2 && cloudBand > 0.5;
+        if (redSun) c = hex(0xbd321f);
+        const light = 0.807 + 0.192 * crease + 0.11 * lightSide + noise() * 0.04 + weave;
+        const metallic = clamp(0.19 + sheen * 0.62 + 0.26 * cos(18 * a + 4 * v) + weave * 2);
+        const goldWeight = clamp(strength * (leaf * 0.85 + cloudBand * 0.38 + bell((crease - 1) / 0.046) * 0.27));
+        if (!redSun) c = blend(c, blend(hex(0xa76327), glint, metallic), goldWeight);
+        if (j < 6 || j > 231 || j === 10 || j === 227 || i < 3 || i > 666) c = blend(border, glint, metallic * strength);
         else if (j === 6 || j === 231 || j === 11) c = ink;
-        const z = 0.067 - 0.108 * crease - 0.043 * d * fade + 0.06 * x * x;
+        const z = 0.067 - pitch * crease - 0.043 * d * fade + 0.06 * x * x;
         dot(x, y, z, tint(c, light), 0.0036, 0.00235, a, 0.99, 0.0024);
+        const thread = grain(),
+          chance = 0.021 + 0.019 * cloudBand + 0.061 * leaf;
+        if (thread < chance && j > 6 && j < 231 && !redSun) {
+          const flake = grain() < clamp(0.067 + leaf * 0.59 + cloudBand * 0.18);
+          const t = grain();
+          const alpha = flake ? strength * (0.36 + 0.64 * metallic) : 0.12 + 0.15 * strength;
+          dot(
+            x,
+            y,
+            z - 0.004,
+            flake ? (t > 0.23 ? glint : gold) : t > 0.43 ? ivory : ink,
+            flake ? 0.0014 + 0.002 * t : 0.004 + 0.009 * t,
+            flake ? 0.0011 + 0.0011 * t : 0.00056,
+            a + (flake ? 4 * t : PI / 2) + 0.14 * sin(x * 18 + y * 7),
+            alpha,
+          );
+        }
       }
     // Ebony ribs, gold leaf along each ridge and a pair of lacquered guards.
     for (let i = 0; i <= folds; i++) {
@@ -144,14 +192,14 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
       for (let j = 0; j < top / 0.008; j++) {
         const r = j * 0.008,
           [x, y] = ray(a, r);
-        const z = guard ? -0.119 : 0.092 + (0.015 * i) / folds;
+        const z = guard ? -0.135 : 0.092 + (0.015 * i) / folds;
         const dark = guard ? 0x51241b : 0x744529;
         dot(x, y, z, hex(dark), radius * 0.64, 0.008, a);
         dot(
           x + radius * 0.43 * cos(a),
           y + radius * 0.43 * sin(a),
           z - 0.009,
-          tint(gold, 0.88 + 0.19 * cos(11 * r)),
+          tint(border, 0.88 + 0.19 * cos(11 * r) + 0.24 * strength * bell((r - 0.36) / 0.071)),
           0.002,
           0.008,
           a,
@@ -231,6 +279,10 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
   }
 
   function globe() {
+    const frostBlue = hex(0xc8ecff),
+      snow = hex(0xf4fafa);
+    const upperSky = blend(hex(0x345777), hex(0x091840), strength);
+    const lowerSky = blend(hex(0xffe4b5), hex(0x81bce5), clamp(0.09 + strength * 1.44));
     const R = 0.84,
       cy = -0.171;
     for (let i = 0; i < 430; i++)
@@ -245,17 +297,28 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
         const veil = clamp((abs(x) / halfWidth - 0.74) / 0.36);
         const { lum, d, color, opacity } = pixel(u, v);
         const nz = sqrt(1 - rad);
-        const z = -0.17 + R * nz * (0.73 - 1.08 * (d * (1 - veil)) ** 0.55);
-        const rim = 1 - 0.55 * rad ** 3;
+        const z = -0.17 + R * nz * (0.74 - (1.16 + 0.18 * strength) * (d * (1 - veil)) ** 0.55);
+        const rim = 1 - 0.59 * rad ** 3;
         const l = lum ** 0.89;
         const sky = clamp((0.049 - d) * 24) * clamp((0.12 - y) * 4);
-        const drift = clamp((y - 0.435 - 0.032 * cos(12 * x) + 0.049 * sin(9 * x) + noise() * 0.012) * 29);
-        let c = blend(color, [l * 0.86, l * 0.97, l * 1.07 + 0.063], 0.59);
-        c = blend(c, hex(0xc8ecff), clamp(l * 1.95 - 1.02) * 0.79);
-        c = blend(c, blend(hex(0x173154), hex(0x9bd3ec), clamp((y + 1) * 1.32)), sky);
+        const line = 0.67 - 0.311 * strength + 0.031 * cos(12 * x) - 0.048 * sin(9 * x);
+        const drift = clamp((y - line + noise() * 0.014) * 32);
+        let c = blend(color, [l * 0.84, l * 0.98, l * 1.07 + 0.063], 0.14 + 0.7 * strength);
+        const crust = clamp((l - 0.57 + 0.19 * strength) * 2.3) * clamp(0.21 + strength * 0.64);
+        c = blend(c, frostBlue, crust);
+        c = blend(c, blend(upperSky, lowerSky, clamp((y + 1) * 1.38)), sky);
         if (halfWidth < 1) c = blend(c, blend(hex(0x24496b), hex(0xc1d4eb), clamp(y + 0.81)), veil);
-        c = blend(c, blend(hex(0x8fb6d6), hex(0xf4fafa), 0.5 + 0.36 * cos(x * 8 + y * 21)), drift);
-        dot(x * R, cy + y * R, z, tint(c, rim), 0.0038, 0.0039, 0, 0.985 * opacity, 0.009);
+        const driftZ = -0.165 - R * nz * (0.39 + 0.48 * clamp((y - line) * 3.9));
+        const bank = blend(hex(0x7ba2ca), snow, clamp(0.57 + 0.35 * cos(x * 8 + y * 21) + 0.13 * grain()));
+        c = blend(c, bank, drift);
+        // Let snow collect on edges that face up and are discontinuities in
+        // depth. Blending into the original splats keeps the roof ridges crisp.
+        if (!drift && y > -0.62 && y < 0.53) {
+          const back = depth[min(h - 1, floor(clamp(v - 0.011) * h)) * w + min(w - 1, floor(clamp(u) * w))];
+          const cap = clamp((d - back - 0.017) * 23) * strength * (1 - veil);
+          c = blend(c, snow, cap * (0.79 + 0.18 * sin(22 * x + 86 * y)));
+        }
+        dot(x * R, cy + y * R, z + (driftZ - z) * drift, tint(c, rim), 0.0038, 0.0039, 0, 0.985 * opacity, 0.009);
       }
     // Frame a portrait with snow-laden conifers instead of scaling it across the orb.
     if (aspect < 1.15)
@@ -297,14 +360,23 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
         if (abs(j - 48) < 2 && abs(cos(a * 16)) < 0.13) c = glint;
         dot(x, y, z, c, 0.005, 0.004, 0, 0.99, 0.005);
       }
-    for (let i = 0; i < 710; i++) {
+    // Three strata of flakes. Thick foreground crystals carry a diffuse
+    // halo, fine distant snow disappears behind the photo silhouettes.
+    const flakes = Math.round(41 + 1690 * strength ** 1.47);
+    for (let i = 0; i < flakes; i++) {
       const a = tau * rand(),
-        r = sqrt(rand()) * 0.964,
-        nz = sqrt(1 - r * r);
-      const y = r * sin(a);
-      if (y > 0.696) continue;
-      const size = 0.0014 + 0.004 * rand() ** 3;
-      dot(R * r * cos(a), cy + R * y, -R * nz * rand() - 0.179, hex(0xe5f8ff), size, size, 0, 0.47 + 0.5 * rand());
+        r = sqrt(rand()) * 0.948;
+      const nz = sqrt(1 - r * r),
+        y = r * sin(a);
+      if (y > 0.668) continue;
+      const band = i % 11 === 0 ? 2 : i % 3 === 0 ? 0 : 1;
+      const size = (0.00135 + 0.00265 * rand() ** 3) * (band === 2 ? 1.78 : band === 0 ? 0.76 : 1);
+      const z = -0.17 - R * nz * ((band === 0 ? -0.33 : band === 1 ? 0.11 : 0.63) + rand() * 0.25);
+      const x = R * r * cos(a),
+        py = cy + R * y;
+      const opacity = 0.42 + 0.53 * rand();
+      dot(x, py, z, snow, size, size, 0, opacity);
+      if (band === 2) dot(x, py, z + 0.002, frostBlue, size * 2.6, size * 2.6, 0, 0.157);
     }
     // Fresnel rim and elongated reflections across the convex glass.
     for (let i = 0; i < 600; i++) {
@@ -317,8 +389,18 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
         const z = -0.179 - 0.312 * q;
         dot(r * cos(a), cy + r * sin(a), z, hex(0xc8efff), 0.009, 0.0035, a + PI / 2, clamp(0.06 + 0.14 * shine) * (1 - q) ** 2);
       }
-      const r = R * 0.903;
-      const glare = bell((a - 3.88) / 0.27) + bell((a - 5.61) / 0.18);
+      const rim = R * (0.975 + 0.003 * cos(4 * a));
+      const lobe = bell((a - 2.67) / 0.22) + 0.75 * bell((a - 0.22) / 0.15) + 0.44 * bell((a - 4.36) / 0.32);
+      if (lobe > 0.012) {
+        dot(rim * cos(a), cy + rim * sin(a), -0.36, frostBlue, 0.014, 0.005, a + PI / 2, 0.303 * lobe);
+        dot(0.966 * rim * cos(a), cy + 0.966 * rim * sin(a), -0.438, glint, 0.008, 0.0014, a + PI / 2, 0.18 * lobe);
+      }
+      const r = R * 0.907;
+      const glare = bell((a - 3.88) / 0.245) + bell((a - 5.61) / 0.163);
+      if (glare > 0.012) {
+        dot(0.94 * r * cos(a), cy + 0.94 * r * sin(a), -0.584, ivory, 0.012, 0.0025, a + PI / 2, 0.26 * glare);
+        dot(0.881 * r * cos(a), cy + 0.881 * r * sin(a), -0.69, frostBlue, 0.036, 0.019, a + PI / 2, 0.033 * glare);
+      }
       dot(r * cos(a), cy + r * sin(a), -0.48, hex(0xf5ffff), 0.014, 0.016, a + PI / 2, 0.58 * glare);
     }
     sparkle(-0.566, -0.723, -0.424, 0.044, ivory);
@@ -329,6 +411,11 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
   function theatre() {
     scaleX = aspect >= 1.435 ? 1 : max(0.6, aspect ** 0.77 * 0.89);
     scaleY = aspect >= 1.435 ? 1 : min(1.26, 1.435 / aspect);
+    // Extrude the eight depth bands about their common centre. The cut
+    // remains between the timber backing and foreground at every strength.
+    const gap = 0.032 + 0.057 * strength;
+    const shadowLength = 1 + Math.round(6 * strength);
+    const levels = 10 - Math.round(6 * strength);
     const W = 436,
       H = 298;
     // Quantise smoothed inverse depth into eight actual paper planes. Keep
@@ -350,7 +437,8 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
         if (j < 30 && d < 0.02) open++;
       }
     const landscape = open > W * 15;
-    const layer = (x: number, y: number) => layers[max(0, x) + W * max(0, y)];
+    const idx = (x: number, y: number) => min(W - 1, max(0, x)) + W * min(H - 1, max(0, y));
+    const layer = (x: number, y: number) => layers[idx(x, y)];
     const glow = hex(0xffc768),
       sunset = hex(0xbd4152),
       beam = hex(0xfff6bb);
@@ -362,7 +450,7 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
           y = (v * 2 - 1) * 0.667;
         const { lum, color, d, opacity } = pixel(u, v);
         const k = layer(i, j),
-          z = 0.292 - 0.084 * k;
+          z = 0.03 + gap * (3.5 - k);
         const sun = Math.hypot((x - 0.396) * scaleX, (y + 0.442) * scaleY);
         const sky = landscape ? clamp((0.026 - d) * 79) * clamp((0.756 - v) * 4) : 0;
 
@@ -378,35 +466,62 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
             total += weight;
           }
         const L = luminance / total;
-        const vivid = clamp(0.075 + L * 1.04 - 0.22 * d);
-        const region = landscape ? (k <= 1 ? 0.03 : k <= 2 ? -0.041 : 0.02) : 0;
-        const band = clamp(Math.round((vivid - region) * 6) / 6);
-        let c = blend(tone(dusk, band), color, 0.08);
-        if (landscape && k <= 1) c = blend(c, tone(dusk, band * 0.94), 0.54);
+        const region = landscape ? (k <= 1 ? 0.03 : k <= 2 ? -0.031 : 0.02) : 0;
+        const vivid = clamp(0.096 + L * 1.05 - 0.196 * d - region);
+        const band = Math.round(vivid * levels) / levels;
+        const base = tone(dusk, band);
+        let c = blend(base, color, 0.035 + 0.57 * (1 - strength) ** 3);
+        if (landscape && k <= 1) c = blend(c, tone(dusk, band * 0.96), 0.38);
+        // A dusk-blue bounce in front of the warm backlight separates matt
+        // paper silhouettes even where the source colours are similar.
+        if (k > 1) c = blend(c, hex(0x131d43), strength * (0.34 - 0.24 * band) * clamp((k - 1) * 0.38));
         if (sky) {
           const original = c;
           c = blend(sunset, glow, clamp(v * 3.65));
           c = blend(c, hex(0xffe09f), bell(sun * 3.7) * 0.8);
           if (sun < 0.112 || abs(sun - 0.132) < 0.0026 || abs(sun - 0.145) < 0.0018) c = beam;
-          c = blend(original, c, sky);
+          c = blend(original, c, sky * clamp(0.62 + strength * 0.86));
         }
-        const edge = k > layer(i, j - 1) && k > layer(i - 1, j - 1) && k >= layer(i - 1, min(j + 1, H - 1)) && k > 1;
-        const shade = k < layer(i - 3, j - 4);
+        const shade =
+          clamp((layer(i - shadowLength, j - shadowLength) - k) * 0.67) + 0.45 * clamp((layer(i - 2, j - 2) - k) * 0.58);
         const rim = min(u, v, 1 - u, 1 - v);
-        const light = (shade ? 0.53 : 1) * (0.5 + 0.5 * clamp(rim * 17)) * (1 + 0.04 * noise());
-        dot(x, y, z, tint(edge ? blend(c, gold, 0.48) : c, light), 0.0034, 0.00345, 0, opacity, 0.004);
+        const grainLight = 1 + 0.032 * noise();
+        const light = grainLight * (1 - min(0.69, shade * (0.16 + 0.41 * strength))) * (0.61 + 0.39 * clamp(rim * 17));
+        // Soft dark keyline on the downhill side of a contrast edge, and a
+        // thin warm bevel at depth jumps. Suppress isolated texture noise.
+        const prev = idx(i - 1, j - 1),
+          next = idx(i + 1, j + 1);
+        const gradient = luma[prev] - luma[next];
+        const edge = clamp((gradient - 0.118) * 5.1) * clamp((luma[prev] - L) * 6);
+        const bevel = clamp((dist[next] - dist[prev] - 0.018) * 21) * clamp((d - dist[prev]) * 38);
+        c = blend(c, ink, edge * (0.26 + 0.52 * strength));
+        c = blend(c, glint, bevel * (0.13 + 0.46 * strength));
+        dot(x, y, z, tint(c, light), 0.0034, 0.00345, 0, opacity, 0.0036);
+        // Narrow paper fibres lie on the finished surface, independent of
+        // the image sampling grid. Keep this secondary pass tightly bounded.
+        if (grain() < 0.029 && opacity > 0) {
+          const a = grain();
+          dot(x, y, z - 0.004, a > 0.6 ? ink : ivory, 0.0046, 0.0007, 3.1 * a, (0.041 + 0.087 * strength) * opacity);
+        }
         if (i % 3 === 0 && j % 3 === 0) dot(x, y, 0.366, tint(c, 0.58), 0.011, 0.011, 0, opacity);
       }
 
     // Overlapping silhouettes with a warm cut edge and offset shadow.
     function bank(x: number, j: number) {
-      return 0.486 + 0.029 * j + 0.041 * sin(4 * x + j * 0.81) + 0.014 * cos(12 * x + j) - 0.128 * abs(x) ** 6;
+      return (
+        0.529 +
+        0.024 * j +
+        0.036 * sin(4 * x + j * 0.74) +
+        0.014 * cos(12 * x + j) -
+        0.124 * abs(x) ** 6 -
+        strength * (0.132 - 0.022 * j)
+      );
     }
     for (let j = 0; j < 6; j++)
       for (let i = 0; i < 461; i++) {
         const x = ((i / 460) * 2 - 1) * 0.986,
-          z = -0.258 - 0.039 * j;
-        const c = tone(dusk, 0.57 - 0.112 * j);
+          z = -0.225 - 0.026 * j - strength * (0.061 + 0.008 * j);
+        const c = tone(dusk, 0.64 - 0.119 * j);
         const h = bank(x, j);
         for (let k = 0; k < 14; k++) {
           const t = k / 13;
@@ -415,7 +530,7 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
           const shadow = j < 5 ? clamp((bank(x, j + 1) - y) * 27) : 1;
           dot(x, y, z, tint(c, (0.91 + 0.075 * cos(x * 8 + j)) * (0.55 + 0.45 * shadow)), 0.0038, s);
         }
-        dot(x, h, z - 0.009, gold, 0.0037, 0.0019);
+        dot(x, h, z - 0.009, blend(c, gold, 0.24 + 0.72 * strength), 0.0037, 0.0012 + 0.0012 * strength);
       }
     if (landscape) {
       // Tiny layered paper firs break out from both wings of the proscenium.
@@ -425,19 +540,19 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
           j = k % 5;
         const base = bank(x, j),
           tall = (0.1 + 0.358 * rand() ** 1.6) * abs(x) ** 2;
-        const z = -0.25 - 0.039 * j,
+        const z = -0.218 - 0.026 * j - strength * (0.061 + 0.008 * j),
           c = tone(dusk, 0.37 - 0.078 * j);
         line(x, base, x, base - tall, z, c, 0.0021);
         for (let branch = 0; branch < 9; branch++) {
           const t = (branch + 1) / 10;
           const y = base - tall + tall * t * 0.82;
           for (const wing of [-1, 1]) {
-            const r = (0.065 + 0.188 * t) * tall;
+            const r = (0.034 + 0.212 * t) * tall * (0.71 + 0.5 * grain());
             for (let m = 0; m < 6; m++) {
               const q = (m + 0.5) / 6;
               dot(x + wing * r * q, y + r * q * 0.72, z, c, 0.0017 + 0.021 * tall, r * (1 - q) * 0.42 + 0.0018);
             }
-            if (wing === -side) line(x, y - r * 0.24, x + wing * r, y + r, z - 0.004, blend(c, gold, 0.22), 0.0012);
+            if (wing === -side) line(x, y - r * 0.24, x + wing * r, y + r * 0.74, z - 0.004, blend(c, gold, 0.19), 0.0012);
           }
         }
       }
@@ -464,6 +579,13 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
         line(s * a, -b, s * a, b, z, c, 0.012);
       }
     }
+    // Tapered mitres and inset corner fillets on the gilded bezel.
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) {
+        line(s * 0.972, t * 0.675, s * 1.047, t * 0.756, -0.507, ink, 0.0017);
+        line(s * 0.919, t * 0.711, s * 0.956, t * 0.711, -0.508, gold, 0.0017);
+        line(s * 1.008, t * 0.61, s * 1.008, t * 0.66, -0.508, gold, 0.0017);
+      }
     for (const x of [-1.008, 1.008])
       for (const y of [-0.708, 0.708]) {
         dot(x, y, -0.517, wood, 0.018);
@@ -474,6 +596,6 @@ export function craftScene(id: 'theatre' | 'globe' | 'fan', image: Pixels, depth
   if (id === 'fan') fan();
   else if (id === 'globe') globe();
   else theatre();
-  if (cloud.count > 245000) throw new Error('场景点数超出预算。');
+  if (cloud.count > capacity) throw new Error('场景点数超出预算。');
   return cloud.finish();
 }
