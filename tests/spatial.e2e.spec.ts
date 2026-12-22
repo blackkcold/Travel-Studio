@@ -68,6 +68,77 @@ test('preview two islands, change the rendered style and export real Gaussian ge
   expect(network.writes).toEqual([]);
 });
 
+test('mouse drags orbit the island through a full turn, reverse, release and reset', async ({ page }) => {
+  await page.goto('./');
+  await button(page, '预览 3D 浮岛').click();
+  const root = gallery(page), canvas = root.locator('canvas.sg-view');
+  await expect(canvas).toBeVisible();
+
+  // Read the matrix consumed by the splat shader, including on software WebGL.
+  const rendered = expect.configure({ timeout: 30000 });
+  const view = () => canvas.evaluate(element => {
+    const gl = (element as HTMLCanvasElement).getContext('webgl2')!;
+    const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    const uniform = program && gl.getUniformLocation(program, 'view');
+    if (!uniform) return { yaw: NaN, pitch: NaN };
+    const m: Float32Array = gl.getUniform(program, uniform);
+    return { yaw: Math.atan2(m[6], m[0]), pitch: Math.atan2(m[5], m[4]) };
+  });
+  const home = () => rendered.poll(async () => {
+    const { yaw, pitch } = await view();
+    return Math.hypot(yaw, pitch);
+  }).toBeLessThan(.001);
+  await home();
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const span = Math.round(Math.min(box.width, box.height) * .32);
+  const drag = async (dx: number, dy: number) => {
+    await page.mouse.move(cx - dx / 2, cy - dy / 2);
+    await page.mouse.down();
+    await page.mouse.move(cx + dx / 2, cy + dy / 2);
+    await page.mouse.up();
+  };
+  await button(root, '自动轮播').click();
+  await expect(button(root, '暂停轮播')).toBeVisible();
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + span, cy, { steps: 3 });
+  await expect(button(root, '自动轮播')).toBeVisible();
+  // Dragging should give live feedback even before the button is released.
+  await rendered.poll(async () => (await view()).yaw).toBeLessThan(-.1);
+  await page.mouse.up();
+  await page.mouse.dblclick(cx, cy);
+  await home();
+
+  // Unwrap successive rendered angles so the test measures travel past both
+  // the back and the front without assuming a particular sensitivity.
+  const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+  let yaw = 0, travel = 0;
+  for (let i = 0; i < 14 && travel < 2 * Math.PI + .1; i++) {
+    await drag(span, 0);
+    await rendered.poll(async () => angle((await view()).yaw - yaw)).toBeLessThan(-.1);
+    const next = await view();
+    travel -= angle(next.yaw - yaw);
+    expect(next.pitch).toBeCloseTo(0, 3);
+    yaw = next.yaw;
+  }
+  expect(travel).toBeGreaterThan(2 * Math.PI);
+  await drag(-span, 0);
+  await rendered.poll(async () => angle((await view()).yaw - yaw)).toBeGreaterThan(.1);
+  const released = await view();
+  await page.mouse.move(cx + span, cy + span / 2);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(await view()).toEqual(released);
+
+  await drag(0, span);
+  await rendered.poll(async () => (await view()).pitch).toBeGreaterThan(.4);
+  await drag(0, -span);
+  await drag(0, -span);
+  await rendered.poll(async () => (await view()).pitch).toBeLessThan(-.4);
+  await button(root, '重置视角').click();
+  await home();
+});
+
 test('a failed offline download leaves the original usable and can be retried', async ({ page }) => {
   let attempts = 0;
   await page.route(localModel, route => route.fulfill({ status: 404 }));

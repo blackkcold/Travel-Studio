@@ -65,3 +65,13 @@ it('varies aurora opacity while preserving the source positions and valid alpha'
   }
   expect(lit).toBeGreaterThan(10000);
 });
+
+it('closes the reverse hemisphere of the ringed planet with a night sky', () => {
+  const model = artScene('orbit', image, depth);
+  let back = 0;
+  for (let i=0; i<model.count*3; i+=3) {
+    const [x,y,z] = model.positions.subarray(i,i+3);
+    if (z>.2 && Math.abs(Math.hypot(x,y,z+.018)-.595)<.005) back++;
+  }
+  expect(back).toBeGreaterThan(2500);
+});

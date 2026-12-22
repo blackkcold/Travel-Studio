@@ -146,15 +146,30 @@ export function artScene(id: Art, image: Pixels, depth: Float32Array,
     }
     for (const [cx, cy, cz, size] of [[-.63, -.57, .12, .088], [.62, .49, -.28, .046], [.58, -.69, .14, .025]]) {
       mark(cx, cy, cz, 0xffc178, size * 1.4, .23);
-      for (let i = 0; i < 2900; i++) {
+      for (let i = 0; i < 1850; i++) {
         const a = TAU * rand(), r = sqrt(rand()), x = r * cos(a), y = r * sin(a), z = sqrt(1 - r * r);
         const crater = hypot(x + .36, y + .09);
         const rock = .98 - .28 * bell(crater * 6.1) + .18 * bell((crater - .16) * 29) +
           .075 * sin(x * 13 + 4 * sin(y * 7)) * cos(z * 17) + .12 * jitter();
         const l = max(0, -.65 * x - .63 * y + .27 * z) ** .64 * rock;
         cloud.add(cx + size * x, cy + size * y, cz - size * z,
-          .061 + l * 1.28, .093 + .88 * l, .16 + .48 * l + r ** 12 * .14, .99, size * .043, size * .043, size * .043);
+          .061 + l * 1.28, .093 + .88 * l, .16 + .48 * l + r ** 12 * .14, .99, size * .054, size * .054, size * .054);
       }
+    }
+    // The source describes only the near hemisphere. Give the reverse a
+    // distinct night sky with latitude bands instead of mirroring the photo.
+    for (let i = 0; i < 5200; i++) {
+      const z = (i + .5) / 5200, r = sqrt(1 - z * z), a = i * 2.39996323;
+      const x = r*cos(a), y = r*sin(a), radius = .595;
+      const arc = y*ct - x*st;
+      const band = .5+.5*cos(20*arc + sin(x*7 + z*2) + .2*sin(39*y));
+      const rim = (1-z)**4, light = max(0, -.62*x-.53*y+.42*z);
+      const gold = rand() < .022 && z > .14 ? .84 : .0;
+      cloud.add(x*radius, y*radius, z*radius-.018,
+        .031 + .083*light + rim*.16 + gold,
+        .065 + .18*light + .05*band + rim*.29 + gold*.74,
+        .15 + .37*light + .13*band + rim*.36 + gold*.35,
+        .99, .017, .017, .017);
     }
   }
 

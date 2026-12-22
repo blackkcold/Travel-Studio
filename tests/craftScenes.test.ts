@@ -60,3 +60,13 @@ describe('photo miniatures', () => {
     }
   });
 });
+
+it('keeps the snow globe pedestal solid across the rear and both sides', () => {
+  const model = craftScene('globe', image, depth);
+  const quadrants = [0,0,0,0];
+  for(let i=0;i<model.count*3;i+=3){
+    const x=model.positions[i],y=model.positions[i+1],z=model.positions[i+2]+.069;
+    if(y>.55 && y<.72 && Math.hypot(x,z)>.4)quadrants[+(x>0)+2*+(z>0)]++;
+  }
+  expect(Math.min(...quadrants)).toBeGreaterThan(1000);
+});
