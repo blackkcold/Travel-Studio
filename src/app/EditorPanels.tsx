@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useProject } from './context';
-import { Eye, EyeOff, Lock, Unlock, RotateCcw, Image, Move, Expand, Type, Sparkles, Grid2X2, Map, Compass, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useProject, useServices } from './context';
+import { solveLayout, isNodeVisible } from '../composition';
+import { Eye, EyeOff, RotateCcw, Move, Sparkles, Grid2X2, Compass, ChevronRight } from 'lucide-react';
 import type { ArtworkDocument, ElementVisibility, SceneNode, Transform } from '../domain';
-import { STYLES, TEMPLATES, getStyle, getTemplate, resolveStyle } from '../design-packages';
+import { STYLES, TEMPLATES, resolveStyle, getDesignManifest, templateSize, type TemplateDefinition, type ArtStyle, type ArtPalette } from '../design-packages';
 import { Button, Field, Parameter, Segmented, Select, Switch, PresetCard, Badge, DirectControls, IconButton } from '../ui';
 
 const visibilityGroups:Array<{label:string;items:Array<[keyof ElementVisibility,string]>}>=[
@@ -13,9 +14,130 @@ const visibilityGroups:Array<{label:string;items:Array<[keyof ElementVisibility,
 ];
 export function ElementPanel({art,onVisibility,onSelect,onNodeVisibility}:{art:ArtworkDocument;onVisibility:(key:keyof ElementVisibility,value:boolean)=>void;onSelect:(id:string)=>void;onNodeVisibility:(id:string,value:boolean)=>void}){return <div className="element-panel">{visibilityGroups.map(g=><details className="element-group" key={g.label} open={g.label!=='纸张与装饰'}><summary>{g.label}<ChevronRight size={14}/></summary>{g.items.map(([key,label])=><Switch key={key} label={label} checked={art.visibility[key]} onChange={value=>onVisibility(key,value)}/>)}</details>)}<p className="help-text">隐藏保留内容与调整。地图隐藏时，其路线与地理注释一起隐藏。使用中的来源署名始终保留。</p><details className="element-group"><summary>逐个元素<ChevronRight size={14}/></summary>{art.nodes.filter(n=>['photo','text','map','decoration'].includes(n.kind)).map(n=><div key={n.id} className="layer-row"><button className="text-button" onClick={()=>onSelect(n.id)}>{n.kind==='photo'?'照片':n.role==='title'?'标题':n.role==='map'?'地图':n.role}</button><IconButton label={`${n.visible?'隐藏':'显示'} ${n.role}`} onClick={()=>onNodeVisibility(n.id,!n.visible)}>{n.visible?<Eye size={14}/>:<EyeOff size={14}/>}</IconButton></div>)}</details></div>;}
 export function LayoutAssistant({art,onChange,onReflow,onReset,snap,onSnap}:{art:ArtworkDocument;onChange:(patch:Partial<ArtworkDocument['layout']>)=>void;onReflow:()=>void;onReset:()=>void;snap:boolean;onSnap:(b:boolean)=>void}){return <div className="layout-assistant"><Segmented label="排版模式" value={art.layout.mode} onChange={mode=>onChange({mode})} options={[{value:'auto',label:'自动'},{value:'assisted',label:'辅助'},{value:'free',label:'自由'}]}/><p className="help-text">{art.layout.mode==='auto'?'内容变化会自动排版。拖动后转为辅助模式。':art.layout.mode==='assisted'?'保留手动位置、尺寸与裁切，只整理可调整的元素。':'保留全部显式位置。需要整理时再主动重排。'}</p><Parameter label="地图占比" value={art.layout.mapRatio} min={.25} max={.8} step={.05} onChange={mapRatio=>onChange({mapRatio})}/><Parameter label="内容留白" value={art.layout.gap} min={8} max={44} onChange={gap=>onChange({gap})}/><Parameter label="照片容量" value={art.layout.photoCapacity} min={1} max={20} onChange={photoCapacity=>onChange({photoCapacity})}/>{art.frozenPhotoBindings.length>art.layout.photoCapacity&&<p className="notice">本版使用 {art.layout.photoCapacity} 张，另有 {art.frozenPhotoBindings.length-art.layout.photoCapacity} 张未排入。增加容量或换用更大画布。</p>}<Switch label="对齐吸附" checked={snap} onChange={onSnap}/><div className="stack"><Button icon={<Grid2X2 size={15}/>} onClick={onReflow}>整理未锁定元素</Button><Button variant="quiet" icon={<RotateCcw size={15}/>} onClick={onReset}>全部恢复自动</Button></div></div>;}
-function MiniTemplate({id}:{id:string}){const t=getTemplate(id);return <svg viewBox="0 0 160 104" role="img" aria-label={t.description}><rect x="8" y="6" width="144" height="92" rx={t.shape==='ticket'?9:3} fill="#f4eddf"/>{t.family==='T05'?<><rect x="20" y="18" width="52" height="30" fill="#d6c2aa"/><rect x="20" y="54" width="52" height="30" fill="#a9beb4"/><rect x="82" y="18" width="58" height="66" fill="#d1dbd0"/></>:t.variant===1?<><rect x="18" y="18" width="76" height="66" fill="#d1dbd0"/><rect x="102" y="18" width="40" height="30" fill="#c9ae95"/><rect x="102" y="54" width="40" height="30" fill="#9fb9b4"/></>:<><rect x="18" y="18" width="124" height="45" fill="#d1dbd0"/><rect x="18" y="69" width="36" height="18" fill="#c9ae95"/><rect x="62" y="69" width="36" height="18" fill="#a5b5c4"/><rect x="106" y="69" width="36" height="18" fill="#a2bba9"/></>}<path d="M32 56Q48 25 61 40T86 28" fill="none" stroke="#859b90" strokeWidth="2"/><circle cx="32" cy="56" r="3" fill="#a36a58"/><circle cx="83" cy="31" r="3" fill="#a36a58"/></svg>;}
-export function TemplateLibrary({art,onChange}:{art:ArtworkDocument;onChange:(id:string)=>void}){return <div className="template-library"><p className="help-text">6 个家族 · 12 种结构。版式改变表达，保留照片、文字与行程事实。</p><div className="preset-grid">{TEMPLATES.map(t=><PresetCard key={t.id} active={art.templateId===t.id} title={t.name} subtitle={`${t.ratio.join(':')} · ${t.variant===1?'经典':'延展'}`} onClick={()=>onChange(t.id)}><MiniTemplate id={t.id}/></PresetCard>)}</div></div>;}
-export function StyleLibrary({art,onChange,onPalette}:{art:ArtworkDocument;onChange:(id:string)=>void;onPalette:(id:string)=>void}){const selected=resolveStyle(art);return <div><div className="preset-grid style-grid">{STYLES.map(s=><PresetCard key={s.id} active={art.styleId===s.id} title={s.name} subtitle={s.english} onClick={()=>onChange(s.id)}><div className={`style-swatch texture-${s.texture}`} style={{background:s.palettes[0].paper,color:s.palettes[0].ink}}><svg viewBox="0 0 140 72"><path d="M-10 64Q25 5 62 38T153 4L155 82H0Z" fill={s.palettes[0].park}/><path d="M0 70Q44 18 78 40T145 20" fill="none" stroke={s.palettes[0].water} strokeWidth="14"/><path d="M22 58 51 21 85 36 118 9" fill="none" stroke={s.palettes[0].road} strokeWidth={s.roadWidth*2}/></svg><span style={{fontFamily:s.font}}>旅</span><i style={{background:s.palettes[0].accent}}/></div></PresetCard>)}</div><h3 className="subheading">配色</h3><div className="palette-options">{selected.palettes.map(p=><button key={p.id} className={art.paletteId===p.id?'active':''} onClick={()=>onPalette(p.id)} aria-pressed={art.paletteId===p.id}><span>{[p.paper,p.park,p.water,p.accent].map((c,i)=><i key={i} style={{background:c}}/>)}</span>{p.name}</button>)}</div><p className="help-text">本地艺术处理保留原图。切换风格不会覆盖手动裁切和位置。</p></div>;}
+// Use small local thumbnails only. Editing or previewing a preset never decodes every original.
+function useThumbnails(art: ArtworkDocument) {
+  const {storage}=useServices();
+  const [urls,setURLs]=useState(new Map<string,string>());
+  const sources=JSON.stringify(art.frozenPhotoBindings.slice(0,20).map(p=>[p.photoId,p.thumbnailAssetId]));
+  useEffect(()=>{
+    let cancelled=false;
+    const next=new Map<string,string>();
+    const entries:[string,string|null][]=JSON.parse(sources);
+    setURLs(new Map());
+    void Promise.all(entries.map(async ([id,key])=>{
+      const blob=key&&await storage.assets.getAsset(key).catch(()=>undefined);
+      if(!cancelled&&blob)next.set(id,URL.createObjectURL(blob));
+    })).then(()=>{if(!cancelled)setURLs(next);});
+    return ()=>{cancelled=true;next.forEach(url=>URL.revokeObjectURL(url));};
+  },[storage,sources]);
+  return urls;
+}
+
+function MiniTemplate({art,template,urls,onClick}:{art:ArtworkDocument;template:TemplateDefinition;urls:Map<string,string>;onClick:()=>void}){
+  const {id,ratio,version,shape}=template;
+  const {width,height}=templateSize(id,version);
+  const {palette}=resolveStyle(art);
+  const layout=useMemo(()=>{
+    const sample={...art,templateId:id,templateVersion:version,embeddedTemplate:getDesignManifest('template',id,version),
+      artboard:{...art.artboard,width,height,physicalWidthMm:150,physicalHeightMm:150*ratio[1]/ratio[0]}};
+    try{
+      const {nodes,conflicts}=solveLayout(sample);
+      const next={...sample,nodes};
+      return {nodes:nodes.filter(n=>['text','map','photo'].includes(n.kind)&&isNodeVisible(n,next)).sort((a,b)=>a.zIndex-b.zIndex),needsReview:!!conflicts.length};
+    }catch{
+      // A single incompatible layout must not prevent browsing other presets.
+      return {nodes:[],needsReview:true};
+    }
+  },[art,id,version,width,height,ratio]);
+  return <PresetCard active={art.templateId===id} title={template.name}
+    subtitle={`${ratio.join(':')} · ${layout.needsReview?'需调整':template.variant===1?'经典':'延展'}`} onClick={onClick}>
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={template.description}>
+      <rect width={width} height={height} rx={shape==='ticket'?45:8} fill={palette.paper}/>
+      {layout.nodes.map(node=>{
+        const {x,y,width:w,height:h,rotation}=node.transform;
+        if(!(w>0&&h>0))return null;
+        const url=node.photoId&&urls.get(node.photoId);
+        return <g key={node.id} transform={`translate(${x} ${y}) rotate(${rotation})`}>
+          {node.kind==='map'?<svg width={w} height={h} viewBox="0 0 100 80" preserveAspectRatio="none">
+            <rect width="100" height="80" fill={palette.land}/>
+            <path d="M0 26Q17 52 51 29T100 8V0H0Z" fill={palette.park}/>
+            <path d="M-5 74Q28 19 61 41T106 29" stroke={palette.water} strokeWidth="12" fill="none"/>
+            <path d="M8 55 27 25 56 35 91 12" stroke={palette.accent} strokeWidth="2" fill="none"/>
+          </svg>:node.kind==='photo'?<>
+            <rect width={w} height={h} fill={palette.park}/>
+            {url&&<image href={url} width={w} height={h} preserveAspectRatio="xMidYMid slice"/>}
+          </>:<rect width={w*(node.role==='title'?.46:.72)} y={h*.2} height={h*.48} fill={palette.ink} opacity={node.role==='title'?.9:.5}/>}
+        </g>;
+      })}
+    </svg>
+  </PresetCard>;
+}
+export function TemplateLibrary({art,onChange}:{art:ArtworkDocument;onChange:(id:string)=>void}){
+  const urls=useThumbnails(art);
+  return <div className="template-library">
+    <p className="help-text">{TEMPLATES.length} 种版式 · 按当前内容预排。{art.visibility.map?'地图区域为示意。':''}</p>
+    <div className="preset-grid">{TEMPLATES.map(t=><MiniTemplate key={t.id} art={art} template={t} urls={urls} onClick={()=>onChange(t.id)}/>)}</div>
+  </div>;
+}
+
+function StyleSwatch({style,palette,photo}:{style:ArtStyle;palette:ArtPalette;photo?:Blob}){
+  const services=useServices(),ref=useRef<HTMLCanvasElement>(null);
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{
+    setReady(false);
+    if(!photo)return;
+    const controller=new AbortController();
+    void services.processPhoto(photo,{mode:'local',intensity:.65},style.id,240,controller.signal).then(frame=>{
+      try{
+        const canvas=ref.current,context=canvas?.getContext('2d');
+        if(!canvas||!context||controller.signal.aborted)return;
+        canvas.width=frame.width;canvas.height=frame.height;
+        context.drawImage(frame,0,0);
+        setReady(true);
+      }finally{frame.width=frame.height=0;}
+    }).catch(()=>{/* Keep the palette visible when a thumbnail cannot be decoded. */});
+    return()=>controller.abort();
+  },[services,style.id,photo]);
+  return <div className="style-swatch" aria-hidden="true" style={{background:palette.paper,color:palette.ink}}>
+    {!ready&&<><svg viewBox="0 0 140 72">
+      <path d="M-10 64Q25 5 62 38T153 4L155 82H0Z" fill={palette.park}/>
+      <path d="M0 70Q44 18 78 40T145 20" fill="none" stroke={palette.water} strokeWidth="14"/>
+      <path d="M22 58 51 21 85 36 118 9" fill="none" stroke={palette.road} strokeWidth={style.roadWidth*2}/>
+    </svg><span style={{fontFamily:style.font}}>旅</span></>}
+    <canvas ref={ref} hidden={!ready}/>
+    <div className="swatch-strip">{[palette.paper,palette.park,palette.water,palette.accent].map((color,i)=><i key={i} style={{background:color}}/>)}</div>
+  </div>;
+}
+export function StyleLibrary({art,onChange,onPalette}:{art:ArtworkDocument;onChange:(id:string)=>void;onPalette:(id:string)=>void}){
+  const selected=resolveStyle(art),{storage}=useServices();
+  const photos=art.frozenPhotoBindings.filter(p=>p.thumbnailAssetId);
+  const [index,setIndex]=useState(0),[photo,setPhoto]=useState<Blob>();
+  const source=photos[index]??photos[0],id=source?.thumbnailAssetId;
+  useEffect(()=>{
+    let cancelled=false;
+    setPhoto(undefined);
+    if(id)void storage.assets.getAsset(id).then(blob=>{if(!cancelled)setPhoto(blob);}).catch(()=>{});
+    return()=>{cancelled=true;};
+  },[id,storage]);
+  return <div>
+    {source&&<div className="swatch-heading">
+      <span title={source.name}>照片试色 · {source.name}</span>
+      {photos.length>1&&<Button variant="quiet" onClick={()=>setIndex((index+1)%photos.length)}>换一张</Button>}
+    </div>}
+    <div className="preset-grid style-grid">{STYLES.map(s=>
+      <PresetCard key={s.id} active={art.styleId===s.id} title={s.name} subtitle={s.english} onClick={()=>onChange(s.id)}>
+        <StyleSwatch style={s} palette={art.styleId===s.id?selected.palette:s.palettes[0]} photo={photo}/>
+      </PresetCard>)}
+    </div>
+    <h3 className="subheading">配色</h3>
+    <div className="palette-options">{selected.palettes.map(p=>
+      <button key={p.id} className={art.paletteId===p.id?'active':''} onClick={()=>onPalette(p.id)} aria-pressed={art.paletteId===p.id}>
+        <span>{[p.paper,p.park,p.water,p.accent].map((c,i)=><i key={i} style={{background:c}}/>)}</span>{p.name}
+      </button>)}
+    </div>
+    <p className="help-text">{photo?'试色使用默认强度。':''}切换风格保留原图、裁切与位置。</p>
+  </div>;
+}
 export function TextEditor({label,value,onChange,multiline=false}:{label:string;value:string;onChange:(v:string)=>void;multiline?:boolean}){const[draft,setDraft]=useState(value);useEffect(()=>setDraft(value),[value]);return <Field label={label}>{multiline?<textarea rows={3} value={draft} onChange={e=>setDraft(e.target.value)} onBlur={()=>{if(draft!==value)onChange(draft);}}/>:<input value={draft} onChange={e=>setDraft(e.target.value)} onBlur={()=>{if(draft!==value)onChange(draft);}} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.currentTarget.blur();}}/>}</Field>;}
 export function PhotoPanel({node,onUpdate,onAI}:{node:SceneNode;onUpdate:(patch:Partial<SceneNode>)=>void;onAI:()=>void}){const project=useProject(),derived=project.assets.filter(asset=>asset.kind==='derived'&&asset.sourceAssetId===node.assetId);const edit=node.photoEdit??{mode:'local',exposure:0,contrast:1,saturation:1,intensity:.65,crop:{x:.5,y:.5,zoom:1,rotation:0}};const crop=node.crop??edit.crop;return <div className="photo-panel"><h3 className="subheading">照片表现</h3><Segmented label="照片处理" value={edit.mode==='ai'?'ai':edit.mode} onChange={mode=>onUpdate({photoEdit:{...edit,mode}})} options={[{value:'original',label:'原图'},{value:'local',label:'本地艺术'},...(edit.derivedAssetId?[{value:'ai' as const,label:'AI 衍生'}]:[])]}/><Parameter label="效果强度" value={edit.intensity} min={0} max={1} step={.05} onChange={intensity=>onUpdate({photoEdit:{...edit,intensity}})}/><Parameter label="曝光" value={edit.exposure} min={-2} max={2} step={.1} onChange={exposure=>onUpdate({photoEdit:{...edit,exposure}})}/><Parameter label="对比度" value={edit.contrast} min={0} max={2} step={.05} onChange={contrast=>onUpdate({photoEdit:{...edit,contrast}})}/><Parameter label="饱和度" value={edit.saturation} min={0} max={2} step={.05} onChange={saturation=>onUpdate({photoEdit:{...edit,saturation}})}/><details><summary>调整内部裁切</summary><Parameter label="裁切水平焦点" value={crop.x} min={0} max={1} step={.02} onChange={x=>onUpdate({crop:{...crop,x},constraint:{...node.constraint,crop:'fixed'}})}/><Parameter label="裁切垂直焦点" value={crop.y} min={0} max={1} step={.02} onChange={y=>onUpdate({crop:{...crop,y},constraint:{...node.constraint,crop:'fixed'}})}/><Parameter label="照片缩放" value={crop.zoom} min={1} max={4} step={.05} onChange={zoom=>onUpdate({crop:{...crop,zoom},constraint:{...node.constraint,crop:'fixed'}})}/><Parameter label="照片旋转" value={crop.rotation} min={-180} max={180} step={1} unit="°" onChange={rotation=>onUpdate({crop:{...crop,rotation},constraint:{...node.constraint,crop:'fixed'}})}/></details>{derived.length>0&&<Select label="已保存的 AI 衍生版本" value={edit.derivedAssetId??''} onChange={derivedAssetId=>{if(derivedAssetId)onUpdate({photoEdit:{...edit,mode:'ai',derivedAssetId}});}} options={[{value:'',label:'选择独立衍生图…'},...derived.map((asset,index)=>({value:asset.id,label:`版本 ${index+1} · ${asset.derivation?.model??'已保存图片'}`}))]}/>}<Button variant="quiet" icon={<Sparkles size={15}/>} onClick={onAI}>可选 AI 艺术化</Button><p className="help-text">本地调整不会上传照片。AI 需要单独授权当前照片与用途。</p></div>;}
 export function ObjectInspector({art,node,onUpdate,onReset,onFrame,onAI,onSwap}:{art:ArtworkDocument;node?:SceneNode;onUpdate:(patch:Partial<SceneNode>)=>void;onReset:()=>void;onFrame:()=>void;onAI:()=>void;onSwap:(otherId:string)=>void}){

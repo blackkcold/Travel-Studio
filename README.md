@@ -1,51 +1,64 @@
 # Travel Studio
 
-把照片与走过的地方，制作成可收藏、可继续编辑的旅行作品。
+[![Quality](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml/badge.svg)](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml) [![Release](https://img.shields.io/github/v/release/blackkcold/Travel-Studio)](https://github.com/blackkcold/Travel-Studio/releases/latest) [![Pages](https://github.com/blackkcold/Travel-Studio/actions/workflows/pages.yml/badge.svg)](https://blackkcold.github.io/Travel-Studio/) [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[在线网页版（启用 Pages 后）](https://blackkcold.github.io/Travel-Studio/) · [English](README.en.md) · [下载发行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [验收记录](docs/ACCEPTANCE.md)
+**把旅行照片做成立体相册、地图相纸和可编辑的行程作品。** 在浏览器里导入照片，拖动视角，看看近处的木屋和远处的山如何错开。没有 GPS 也能开始。
 
-GitHub Pages 提供免安装静态网页版（地图、编辑、导出和项目保存在当前浏览器）；**不包含本地 AI 网关**。网页版与 `127.0.0.1` 的浏览器存储互不相通，迁移请导出／导入 `.travelstudio` 项目包。
+[直接体验](https://blackkcold.github.io/Travel-Studio/) · [下载桌面运行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [English](README.en.md)
+
+## 用同一张照片试十种造型
+
+| 落日剧场 | 初雪水晶球 | 镜湖暮色 | 金箔折扇 | 地形手记 |
+| :---: | :---: | :---: | :---: | :---: |
+| ![落日剧场](public/scenes/theatre.webp) | ![初雪水晶球](public/scenes/globe.webp) | ![镜湖暮色](public/scenes/tide.webp) | ![金箔折扇](public/scenes/fan.webp) | ![地形手记](public/scenes/atlas.webp) |
+
+| 弧光底片 | 玫瑰花窗 | 积木山谷 | 极光长夜 | 星环旅人 |
+| :---: | :---: | :---: | :---: | :---: |
+| ![弧光底片](public/scenes/filmstrip.webp) | ![玫瑰花窗](public/scenes/cathedral.webp) | ![积木山谷](public/scenes/voxel.webp) | ![极光长夜](public/scenes/silk.webp) | ![星环旅人](public/scenes/orbit.webp) |
+
+[样片来源与渲染说明](docs/DEPTH_MODEL.md#样片) · 上图由 Travel Studio 在同一视角下渲染。
+
+1. 点击「从照片开始」导入照片。每张照片在本机自动建立独立的三维高斯场景。
+2. 打开「空间相册」，选择「空间」「浮岛」或「探索造型」。点「调整」改变取景、风雪、光幕或星环角度。画面默认静止，拖动查看侧面，双击复位。
+3. 导出 PNG、6 秒运镜视频或高斯 PLY。单张照片适合小角度观察，遮挡的背面可能不完整。PLY 不包含高清照片纹理和屏幕滤镜。
+
+## 旅行与创作
+
+| 功能 | 可以做什么 |
+| --- | --- |
+| 旅行地图 | 从 EXIF 读取拍摄地，补录地点，保留重访，按日期、距离筛选，在矢量地图、建筑与地形中浏览行程 |
+| 地图相纸 | 把路网或地形融入照片，保留前景、描出天际线，导出横竖相纸和翻面视频 |
+| 图文排版 | 用 6 个模板家族、12 种结构排版。调整照片、文字和地图，锁定位置、撤销编辑、导出图片或印刷文件 |
+| 保存与迁移 | 浏览器自动保存，用 `.travelstudio` 备份完整项目或单件作品。网页版和本机地址的存储相互独立 |
 
 ## 开始使用
 
-从 Releases 下载 `Travel-Studio-版本号.zip`，解压后安装 **Node.js 24**，运行 `start.bat`（Windows）、`start.command`（macOS）或 `sh start.sh`（Linux）。浏览器打开 **http://127.0.0.1:4173**。
+**网页**　[直接打开](https://blackkcold.github.io/Travel-Studio/)，无需账号或付费密钥。三维预览需要 WebGL 2，首次建模加载约 27 MB 的深度模型。在线地图和地点搜索需要网络。
 
-从源码启动：
+**本机**　下载并解压 [最新发行包](https://github.com/blackkcold/Travel-Studio/releases/latest)，安装 Node.js 24。在 Windows 运行 `start.bat`，macOS 运行 `start.command`，Linux 运行 `sh start.sh`，然后访问 <http://127.0.0.1:4173>。发行包包含已校验的深度模型，可离线建模。
+
+**隐私**　空间建模在设备上完成。导出的项目包包含原图和位置信息。使用到访连线或相邻照片时，请在分享前检查画面。可选 AI 需要[本机网关和单独授权](docs/DEPLOYMENT.md)，静态网页版不包含网关。
+
+## 从源码运行
 
 ```sh
 npm ci
+bash scripts/prepare-depth.sh
 npm run build
 npm start
 ```
 
-添加照片或确认地点 → 选取和排列到访 → 创作作品 → 导出图片或保存项目包。基础功能无需账号或付费 API 密钥。
-
-## 能力
-
-| 创作 | 内容 |
-| --- | --- |
-| 真实地图 | 2D 矢量地图、地形 3D、建筑拉伸、独立作品取景、按到访顺序连线 |
-| 旅行资料 | 本地 EXIF、照片／地点／到访分离、重访保留、日期与距离选择、未知信息保持未知 |
-| 地图相纸 | 真实路网／山地纹理融入照片，手动描天际线，输出 PNG 或相纸翻面视频 |
-| 作品排版 | 6 个模板家族、12 种结构、6 套风格与各 2 套配色；自动／辅助／自由排版 |
-| 照片与编辑 | 原图保留、本地艺术处理、裁切、位置与尺寸独立锁定、显隐、撤销重做 |
-| 图片输出 | PNG／JPEG／WebP，最高 4096 像素长边；透明展示、毫米／PPI／出血印刷输出 |
-| 保存与扩展 | 本机自动保存、完整／当前作品项目包、资源校验、许可允许的地图快照、声明式扩展 |
-
-可选 AI 通过本机网关提供照片艺术化和待确认地点候选。每种用途需单独授权；密钥只保存在服务端配置。[部署与服务配置](docs/DEPLOYMENT.md)
-
-照片默认保存在本机。在线地图和地点搜索需要联网；已保存作品可使用匹配的地图快照。项目包包含原图与位置，公开分享请使用导出图片。浏览器清理数据前，请下载 `.travelstudio` 项目包。
-
-## 开发与验证
+### 开发与验证
 
 ```sh
-npm run dev
 npm run check
+npm run licenses -- --check
+export TRAVEL_DEPTH_MODEL=public/models/depth-anything-v2-small-uint8.onnx
 npm test
 npx playwright install chromium
 npm run test:e2e
 ```
 
-[组件台账](docs/COMPONENTS.md) · [模块边界](docs/ARCHITECTURE.md) · [项目格式](docs/FORMAT.md) · [扩展样例](examples/extensions) · [验证范围与设备边界](docs/ACCEPTANCE.md)
+[空间建模](docs/DEPTH_MODEL.md) · [架构](docs/ARCHITECTURE.md) · [项目格式](docs/FORMAT.md) · [扩展](examples/extensions) · [验收范围](docs/ACCEPTANCE.md) · [更新记录](CHANGELOG.md)
 
-MIT License。第三方代码、字体及地图数据分别保留各自许可，见 [第三方声明](docs/THIRD_PARTY_NOTICES.md) 与 [服务来源](docs/PROVIDERS.md)。
+[MIT](LICENSE) · [第三方许可](docs/THIRD_PARTY_NOTICES.md) · [地图与服务来源](docs/PROVIDERS.md) · [深度模型许可](public/models/NOTICE.txt)

@@ -118,7 +118,7 @@ export function solveLayout(art: ArtworkDocument): LayoutProposal {
       case 'collage-grid': { const cells = grid(body, count + 1, gap); mapBox = cells[0]; slots = cells.slice(1); break; }
       default: { mapBox.width = body.width * ratio - gap / 2; slots = grid(tr(mapBox.x + mapBox.width + gap, body.y, body.width - mapBox.width - gap, body.height), count, gap); }
     }
-  } else if (count) slots = grid(body, count, gap);
+  } else if (count) slots = grid(body, layoutId === 'torn-art' && count === 1 ? 2 : count, gap);
   const nodes: SceneNode[] = [
     make('background', 'background', 'background', tr(0, 0, W, H), 0, { layoutParticipation: 'overlay', color: style.palette.paper }),
     make('paper', 'paper', 'paper', tr(0, 0, W, H), 1, { layoutParticipation: 'overlay', seed: art.seed, shape: template.shape }),

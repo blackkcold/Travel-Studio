@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { collectAssetReferences, createArtwork, createEmptyProject, createNode, DocumentStore, migrateProject, parseProject, RevisionConflictError, validateProject } from '../src/domain';
+import { collectAssetReferences, createArtwork, createEmptyProject, createNode, createWorkspace, emptyJourney, restoreWorkspace, DocumentStore, migrateProject, parseProject, RevisionConflictError, validateProject } from '../src/domain';
 
 describe('document transactions', () => {
+  it('restores valid artwork selection across projects, undo and recovery without forcing an atlas into editing', () => {
+    const project = createEmptyProject(), saved = createWorkspace('previous');
+    saved.activeArtworkId = 'removed';
+    saved.mode = 'artwork';
+    expect(restoreWorkspace(project, saved)).toMatchObject({projectId: project.id, mode: 'atlas', activeArtworkId: undefined});
+    project.artworks = [createArtwork(emptyJourney(), 'A'), createArtwork(emptyJourney(), 'B')];
+    const [a,b] = project.artworks;
+    expect(restoreWorkspace(project)).toMatchObject({mode: 'artwork', activeArtworkId: a.id});
+    expect(restoreWorkspace(project, saved)).toMatchObject({mode: 'artwork', activeArtworkId: a.id});
+    expect(restoreWorkspace(project, {...saved, activeArtworkId: b.id}).activeArtworkId).toBe(b.id);
+    expect(restoreWorkspace(project, {...saved, mode: 'atlas'}).mode).toBe('atlas');
+    expect(saved.activeArtworkId).toBe('removed');
+  });
   it('owns an immutable document and rejects a stale revision atomically', () => {
     const project = createEmptyProject(); const store = new DocumentStore(project);
     expect(Object.isFrozen(store.document.library.photos)).toBe(true);

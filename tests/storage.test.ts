@@ -41,6 +41,30 @@ describe('asset persistence and recovery', () => {
     expect(await (await reopened.assets.getAsset(asset.id))?.text()).toBe('photo');
     expect((await reopened.projects.loadWorkspace(project.id))?.mode).toBe('atlas'); reopened.close();
   });
+  it('reopens an older archive in the current tab without changing the original edit time', async () => {
+    const storage = createMemoryStore(), saved = createEmptyProject('Archive'), blank = createEmptyProject();
+    blank.updatedAt = new Date(Date.parse(saved.updatedAt) + 1000).toISOString();
+    await storage.projects.saveProject(saved);
+    await storage.projects.saveProject(blank);
+    expect((await recoverLatestProject(storage, {preferredId: saved.id})).project).toEqual(saved);
+    expect((await recoverLatestProject(storage, {preferredId: 'missing'})).project).toEqual(blank);
+    expect((await recoverLatestProject(storage)).project).toEqual(blank);
+  });
+  it('checks a damaged active project’s own revisions before a newer empty project', async () => {
+    const name = 'active-' + crypto.randomUUID(), storage = await createBrowserStore(name);
+    const saved = createEmptyProject('Archive'), blank = createEmptyProject();
+    blank.updatedAt = new Date(Date.parse(saved.updatedAt) + 1000).toISOString();
+    await storage.projects.saveProject(saved);
+    await storage.projects.saveProject(blank);
+    const raw = await openDB(name), damaged = {...saved, schemaVersion: 99};
+    await raw.put('projects', damaged); raw.close();
+    const result = await recoverLatestProject(storage, {preferredId: saved.id});
+    expect(result.recovery?.sourceProjectId).toBe(saved.id);
+    expect(result.project?.name).toContain('Archive');
+    expect(await storage.projects.loadRawProject(saved.id)).toEqual(damaged);
+    expect(await storage.projects.loadProject(blank.id)).toEqual(blank);
+    storage.close();
+  });
   it('recovers a valid history as a new project while retaining the incompatible local source', async () => {
     const name = `recovery-${crypto.randomUUID()}`, storage = await createBrowserStore(name), original = createEmptyProject('History');
     await storage.projects.saveProject(original);

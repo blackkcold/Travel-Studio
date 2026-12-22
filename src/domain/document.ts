@@ -2,7 +2,7 @@ import type { ArtworkDocument, CameraSpec, ElementVisibility, JourneySnapshot, P
 import { assertValidProject } from './validation';
 
 export const SCHEMA_VERSION = 1 as const;
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 export const DEFAULT_CAMERA: CameraSpec = { center: [135.7681, 35.0116], zoom: 11, bearing: 0, pitch: 0, terrain: false, exaggeration: 1, terrainProvider: 'mapterhorn', projection: 'mercator' };
 export const DEFAULT_VISIBILITY: ElementVisibility = { map: true, photos: true, route: true, arrows: false, numbers: true, names: true, legend: false, title: true, date: true, coordinates: false, message: true, texture: true, border: true, stamp: true, compass: true, holes: true, string: true, shadow: true };
 export function newId(prefix: string): string { return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`; }
@@ -23,6 +23,17 @@ export function createArtwork(journey: JourneySnapshot = emptyJourney(), name = 
   return { id: newId('artwork'), name, createdAt: now, updatedAt: now, templateId: 'card-split', templateVersion: '1.0.0', styleId: 'ink', styleVersion: '1.0.0', paletteId: 'jade', artboard: { width: 1000, height: 666.667, background: '#f6f2e8', physicalWidthMm: 150, physicalHeightMm: 100, bleedMm: 3, safeMarginMm: 5 }, nodes: [], journey: clone(journey), frozenPhotoBindings: [], canonicalCamera: clone(DEFAULT_CAMERA), metadata: { title: name, date: '', message: '' }, layout: { mode: 'auto', layoutRevision: 0, solverVersion: '1.0.0', mapRatio: 0.58, gap: 24, photoCapacity: 12, density: 1 }, visibility: clone(DEFAULT_VISIBILITY), seed: 117, attributionIds: [], ...clone(options) };
 }
 export function createWorkspace(projectId: string): WorkspaceState { return { projectId, mode: 'atlas', atlasCamera: clone(DEFAULT_CAMERA), canvasViewport: { zoom: 1, x: 0, y: 0 }, reducedEffects: 'standard' }; }
+
+/** Reconcile a saved selection after undo, archive import or recovery into a new project ID. */
+export function restoreWorkspace(project: ProjectDocument, saved?: WorkspaceState): WorkspaceState {
+  const workspace = saved ? { ...saved, projectId: project.id } : createWorkspace(project.id);
+  const selected = project.artworks.find(item => item.id === workspace.activeArtworkId);
+  if (!selected) {
+    workspace.activeArtworkId = project.artworks[0]?.id;
+    if (!saved || workspace.mode === 'artwork') workspace.mode = workspace.activeArtworkId ? 'artwork' : 'atlas';
+  }
+  return workspace;
+}
 export function createNode(kind: SceneNode['kind'], role: string, transform: SceneNode['transform'], options: Partial<SceneNode> = {}): SceneNode {
   return { id: newId('node'), kind, role, transform: clone(transform), visible: true, zIndex: 0, constraint: { position: 'auto', size: 'auto', crop: 'auto' }, layoutParticipation: 'flow', ...clone(options) };
 }

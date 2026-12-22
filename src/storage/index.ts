@@ -1,6 +1,7 @@
+import { spatialCache } from './spatial';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { zip, unzip, strToU8, strFromU8 } from 'fflate';
-import { assertValidProject, collectAssetReferences, migrateProject, newId, validateProject } from '../domain';
+import { APP_VERSION, assertValidProject, collectAssetReferences, migrateProject, newId, validateProject } from '../domain';
 import type { ProjectDocument, AssetManifest, WorkspaceState, PhotoRecord, PlaceRecord, VisitRecord } from '../domain';
 
 export type AssetInput = Omit<AssetManifest, 'id' | 'hash' | 'byteLength' | 'mime'> & { mime?: string };
@@ -61,6 +62,7 @@ export async function createBrowserStore(name = 'travel-studio-v1'): Promise<Sto
       database.createObjectStore('workspace', { keyPath: 'projectId' });
     },
   });
+  const depth = spatialCache();
   const assets: AssetStore = {
     async putAsset(blob, metadata) {
       const record = await assetRecord(blob, metadata);
@@ -78,6 +80,7 @@ export async function createBrowserStore(name = 'travel-studio-v1'): Promise<Sto
       const roots = [...await db.getAll('projects'), ...(await db.getAll('revisions')).map(value => value.project)];
       if (roots.some(project => collectAssetReferences(project).has(id))) throw new Error('资源仍被已保存项目或恢复版本引用。');
       await db.delete('assets', id);
+      await depth.remove(id).catch(() => undefined);
     },
   };
   const projects: ProjectStore = {
@@ -142,16 +145,24 @@ export function createMemoryStore(): StorageBundle {
 
 export interface StartupRecovery { message: string; sourceProjectId?: string; restoredProjectId?: string; revision?: number }
 /** Recover a usable history copy without deleting or overwriting an incompatible local document. */
-export async function recoverLatestProject(storage: StorageBundle, options: { validate?: (project: ProjectDocument) => void } = {}): Promise<{ project?: ProjectDocument; recovery?: StartupRecovery }> {
+export async function recoverLatestProject(storage: StorageBundle, options: { validate?: (project: ProjectDocument) => void; preferredId?: string } = {}): Promise<{ project?: ProjectDocument; recovery?: StartupRecovery }> {
   let failure: string;
   const validate = async (project: ProjectDocument) => {
     assertValidProject(project);
     options.validate?.(project);
     for (const assetId of collectAssetReferences(project)) if (!await storage.assets.getManifest(assetId)) throw new Error(`缺少资源 ${assetId.slice(0, 12)}。`);
   };
-  try { const project = await storage.projects.latestProject(); if (project) await validate(project); return { project }; }
+  try {
+    const preferred = options.preferredId ? await storage.projects.loadProject(options.preferredId) : undefined;
+    const project = preferred ?? await storage.projects.latestProject();
+    if (project) await validate(project);
+    return { project };
+  }
   catch (error) { failure = error instanceof Error ? error.message : String(error); }
   const projects = await storage.projects.listProjects();
+  // Try the active project's own revision history before unrelated documents.
+  const index = projects.findIndex(item => item.id === options.preferredId);
+  if (index > 0) projects.unshift(...projects.splice(index, 1));
   for (const entry of projects) {
     const versions = (await storage.projects.listRevisions(entry.id)).sort((a, b) => b - a);
     const candidates: ProjectDocument[] = [];
@@ -259,7 +270,7 @@ export async function exportProjectPackage(project: ProjectDocument, assets: Ass
   }
   const entries: PackageEntry[] = [];
   for (const [path, bytes] of Object.entries(files)) entries.push({ path, byteLength: bytes.length, hash: await hashBytes(bytes), ...entryMeta[path] });
-  const manifest: PackageManifest = { format: 'travelstudio', containerVersion: 1, appVersion: options.appVersion ?? '1.0.0', projectId: snapshot.id, schemaVersion: snapshot.schemaVersion, mode: options.artworkId ? 'artwork' : 'full', createdAt: new Date().toISOString(), entries };
+  const manifest: PackageManifest = { format: 'travelstudio', containerVersion: 1, appVersion: options.appVersion ?? APP_VERSION, projectId: snapshot.id, schemaVersion: snapshot.schemaVersion, mode: options.artworkId ? 'artwork' : 'full', createdAt: new Date().toISOString(), entries };
   files['manifest.json'] = jsonBytes(manifest);
   options.signal?.throwIfAborted();
   const bytes = await zipAsync(files);
@@ -387,3 +398,5 @@ export class DebouncedProjectSaver {
   }
   dispose(): void { if (this.timer) clearTimeout(this.timer); this.timer = undefined; }
 }
+
+export { spatialCache, type DepthField } from './spatial';
