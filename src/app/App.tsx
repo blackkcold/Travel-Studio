@@ -32,16 +32,21 @@ export function ProjectActions({onProject,onUndo,onRedo,canUndo,canRedo,name,sav
 export function ImportStrip({photos,pending,phase,onAdd,onLocate,onCancel}:{photos:number;pending:number;phase:string;onAdd:()=>void;onLocate:()=>void;onCancel:()=>void}){return <div className="import-strip"><Button variant="quiet" icon={<ImagePlus size={15}/>} onClick={onAdd}>照片 {photos}</Button>{pending>0&&<button className="pending-chip" onClick={onLocate}>{pending} 张待定位</button>}{phase&&<TaskFeedback stage={phase} onCancel={onCancel}/>}</div>;}
 export function WorkspaceShell({children,mode,effects}:{children:React.ReactNode;mode:string;effects:string}){return <main className={`workspace mode-${mode} effects-${effects}`}>{children}</main>;}
 
+const isSmall = () => matchMedia('(max-width:800px)').matches;
+function showJourneyByDefault(project: ProjectDocument) {
+  const { photos, visits } = project.library;
+  return !isSmall() && (photos.length > 0 || visits.length > 0 || project.artworks.length > 0);
+}
+
 export function App(){
   const services=useServices(),project=useProject(),ui=services.useUI(),{workspace}=ui;
   const initialArt=project.artworks.find(a=>a.id===workspace.activeArtworkId);
   const[recipe,setRecipe]=useState<SelectionRecipe>(()=>clone(initialArt?.journey.recipe??emptyJourney().recipe)),[order,setOrder]=useState<Partial<VisitOrder>>(()=>clone(initialArt?.journey.order??{mode:'manual',timeBasis:'recorded-local'})),[selectionRevision,setSelectionRevision]=useState(1);
-  const[session,setSession]=useState<SelectionSession>(),[tab,setTab]=useState<EditorTab>('styles'),[selectedId,setSelectedId]=useState<string>(),[leftOpen,setLeftOpen]=useState(()=>(!!project.library.photos.length||!!project.library.visits.length)&&!matchMedia('(max-width:800px)').matches),[rightOpen,setRightOpen]=useState(()=>!matchMedia('(max-width:800px)').matches),[snap,setSnap]=useState(true);
+  const[session,setSession]=useState<SelectionSession>(),[tab,setTab]=useState<EditorTab>('styles'),[selectedId,setSelectedId]=useState<string>(),[leftOpen,setLeftOpen]=useState(()=>showJourneyByDefault(project)),[rightOpen,setRightOpen]=useState(()=>!isSmall()),[snap,setSnap]=useState(true);
   const[photoGroup,setPhotoGroup]=useState<string[]>();
   const[modal,setModal]=useState<'project'|'settings'|'export'|'diagnostics'|'ai'|'visits'|'photo-print'|'spatial'|undefined>(),[place,setPlace]=useState<{initial?:Partial<PlaceInput>;visitId?:string;photoId?:string}>(),[frameCamera,setFrameCamera]=useState<CameraSpec>(),[phase,setPhase]=useState(''),[notice,setNotice]=useState(''),[conflict,setConflict]=useState<{art:ArtworkDocument;messages:string[]}>(),[isDragOver,setDragOver]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null),atlas=useRef<MapController|undefined>(undefined),importHandle=useRef<{cancel:()=>void}|undefined>(undefined),selectionPast=useRef<SelectionHistory[]>([]),selectionFuture=useRef<SelectionHistory[]>([]),noticeTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const visitUIHistory=useRef(new globalThis.Map<string,VisitUIHistory>()),visitCommandCount=useRef(0);
-  const isSmall=()=>matchMedia('(max-width:800px)').matches;
   const toggleLeft=()=>{setLeftOpen(!leftOpen);if(isSmall())setRightOpen(false);};
   const toggleRight=()=>{setRightOpen(!rightOpen);if(isSmall())setLeftOpen(false);};
   const showRight=()=>{setRightOpen(true);if(isSmall())setLeftOpen(false);};
@@ -115,6 +120,9 @@ export function App(){
     await services.flush();services.restoreDesigns(next);const savedWorkspace=await services.storage.projects.loadWorkspace(next.id);
     const nextWorkspace=savedWorkspace??{...createWorkspace(next.id),activeArtworkId:next.artworks[0]?.id,mode:next.artworks.length?'artwork' as const:'atlas' as const};
     services.document.replace(next);ui.setWorkspace(nextWorkspace);const active=next.artworks.find(item=>item.id===nextWorkspace.activeArtworkId);
+    // A restored project must not inherit collapsed panels from the empty welcome screen.
+    setLeftOpen(showJourneyByDefault(next));
+    setRightOpen(!isSmall());
     setRecipe(clone(active?.journey.recipe??emptyJourney().recipe));setOrder(clone(active?.journey.order??{mode:'manual',timeBasis:'recorded-local'}));setSession(undefined);setModal(undefined);setSelectedId(undefined);setConflict(undefined);selectionPast.current=[];selectionFuture.current=[];
   }catch(error){showNotice((error as Error).message);}};
   const handleExtension=(data:unknown)=>{try{
