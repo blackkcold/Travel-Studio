@@ -20,7 +20,7 @@ npm start
 
 Import photos or confirm a place, select and order visits, compose an artwork, then export an image or download an editable `.travelstudio` project. The core workflow needs no account or paid API key.
 
-**Spatial album** builds a Gaussian scene for each photo on the device, including images without GPS. The first use loads a 27 MB depth model. Orbit near the original viewpoint, compare the image, switch to a floating island, or export Gaussian PLY, PNG or a six-second camera move. Natural, oil, stardust and cyanotype looks share the same geometry. Monocular depth is relative and occluded surfaces are estimates. See [model provenance and offline setup](docs/DEPTH_MODEL.md).
+**Spatial album** builds a Gaussian scene for each photo on the device, including images without GPS. The first use loads a 27 MB depth model. The camera starts still. Drag to orbit, compare with the original or choose a small horizontal sweep. Explore ten sculpted scenes in addition to the photo and island views. Export Gaussian PLY, PNG or a six-second camera move. PLY stores geometry and per-splat color. The high-resolution photo projection in the two base views is specific to the app. Natural, oil, stardust and cyanotype looks share the same geometry. Monocular depth is relative and occluded surfaces are estimates. See [model provenance and offline setup](docs/DEPTH_MODEL.md).
 
 ## Features
 

@@ -10,18 +10,24 @@ uniform highp sampler2D model;
 
 uniform mat3 view;
 uniform vec3 target;
-uniform float distanceZ,scatter,clock;
+uniform float distanceZ;
+uniform int textured;
+uniform vec4 intrinsics;
 uniform vec2 resolution,focal,offset;
 uniform int look;
 out vec2 local;
 out vec4 ink;
+out vec2 photoUV;
+flat out int surface;
 float rand(float x){return fract(sin(x)*43758.5453);}
 vec3 turn(vec4 q,vec3 a){return a+2.*cross(q.yzw,cross(q.yzw,a)+q.x*a);}
 void main(){
   uint id=uint(gl_VertexID)>>2u;
   ivec2 uv=ivec2((int(id)%512)*4,int(id)/512);
-  vec3 w=texelFetch(model,uv,0).xyz-target;
-  vec3 s=texelFetch(model,uv+ivec2(1,0),0).xyz;
+  vec4 point=texelFetch(model,uv,0), scaleUV=texelFetch(model,uv+ivec2(1,0),0);
+  vec3 w=point.xyz-target, s=scaleUV.xyz;
+  surface=point.w>=0.&&look==0?textured:0;
+  photoUV=vec2(0.);
   vec4 q=texelFetch(model,uv+ivec2(2,0),0);
   ink=texelFetch(model,uv+ivec2(3,0),0);
   vec3 p=view*w;
@@ -33,7 +39,8 @@ void main(){
   vec3 jy=vec3(0.,1.,-p.y/p.z)*focal.y/p.z*view;
   vec4 qi=vec4(q.x,-q.yzw);
   vec3 u=turn(qi,jx)*s,v=turn(qi,jy)*s;
-  float a=dot(u,u)+.16,b=dot(u,v),d=dot(v,v)+.16;
+  float filterSize=surface==0?.105:.16;
+  float a=dot(u,u)+filterSize,b=dot(u,v),d=dot(v,v)+filterSize;
   float h=(a+d)*.5,t=length(vec2((a-d)*.5,b));
   vec2 axis=t<1.e-6?vec2(1.,0.):normalize(vec2(h+t-d,b)+vec2(1.e-8,0.));
   if(abs(b)<1.e-6&&d>a)axis=vec2(0.,1.);
@@ -56,32 +63,41 @@ void main(){
     radius.x*=1.8;
     ink.rgb*=.93+.14*seed;
   }
-  if(scatter>.0001){
-    float f=smoothstep(seed*.32,.71+seed*.29,scatter);
-    float theta=atan(center.y,center.x+.001)+f*(1.4+seed*3.8);
-    float reach=min(resolution.x,resolution.y)*(.14+.41*rand(float(id/83u)+.31));
-    center=mix(center,vec2(cos(theta),sin(theta))*reach,f);
-    axis=normalize(mix(axis,vec2(-sin(theta),cos(theta)),f));
-    radius.x+=f*(.003+seed*.01)*min(resolution.x,resolution.y);
-    radius.y*=1.-f*.58;
-    ink.a*=1.-smoothstep(.23,.99,f);
-    ink.rgb+=vec3(.28,.19,.08)*f;
-  }
   vec2 edge=vec2((gl_VertexID & 1)==0?-1.:1.,(gl_VertexID & 2)==0?-1.:1.);
   local=edge*2.8;
   vec2 px=center+mat2(axis,vec2(-axis.y,axis.x))*(local*radius);
+  // Intersect each corner ray with this splat's own source-depth plane.
+  // Neighbouring splats then agree on subpixel detail in the front view,
+  // while occlusion fills and generated scenery keep their own colours.
+  if(surface==1){
+    mat3 inverseView=transpose(view);
+    vec3 eye=target-inverseView*vec3(0.,0.,distanceZ);
+    vec3 ray=inverseView*vec3((px-offset)/focal,1.);
+    vec3 hit=eye+ray*((point.z-eye.z)/ray.z);
+    photoUV=intrinsics.zw+intrinsics.xy*hit.xy/hit.z;
+  }else if(surface==2){
+    photoUV=vec2(point.w,scaleUV.w)+(px-center)*distanceZ/focal*intrinsics.xy;
+  }
   gl_Position=vec4(px*vec2(2.,-2.)/resolution,0.,1.);
 }`;
 const fragment=`#version 300 es
 precision highp float;
 in vec2 local;
 in vec4 ink;
+in vec2 photoUV;
+flat in int surface;
+uniform highp sampler2D detail;
 out vec4 color;
 void main(){
+  vec3 rgb=ink.rgb;
+  if(surface!=0){
+    vec4 fine=texture(detail,photoUV);
+    rgb=mix(rgb,fine.rgb,fine.a*(surface==1?1.:.9));
+  }
   float r=dot(local,local);
   if(r>7.84)discard;
   float alpha=min(.998,ink.a*exp(-.5*r));
-  color=vec4(ink.rgb*alpha,alpha);
+  color=vec4(rgb*alpha,alpha);
 }`;
 const backVertex=`#version 300 es
 out vec2 uv;
@@ -93,7 +109,7 @@ const backFragment=`#version 300 es
 precision highp float;
 in vec2 uv;
 uniform vec2 resolution;
-uniform float clock;
+
 uniform vec3 tint;
 out vec4 color;
 float hash(vec2 p){
@@ -108,8 +124,8 @@ void main(){
   vec2 sky=z*22.;
   vec2 cell=floor(sky);
   float seed=hash(cell);
-  vec2 r=fract(sky)-.55+.3*sin(vec2(18.,32.)*seed+clock*.13);
-  float spark=smoothstep(.84,1.,seed)*exp(-dot(r,r)*600.)*(.3+.24*sin(seed*135.+clock*.9));
+  vec2 r=fract(sky)-.55+.3*sin(vec2(18.,32.)*seed);
+  float spark=smoothstep(.84,1.,seed)*exp(-dot(r,r)*600.)*(.3+.24*sin(seed*135.));
   color=vec4(bg+vec3(.95,.83,.58)*spark,1.);
 }`;
 
@@ -161,6 +177,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
   gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  const detail=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,detail);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   let cloud:GaussianCloud|undefined,order:DepthOrder,previousYaw=Infinity,previousPitch=Infinity;
   let triangles:Uint32Array<ArrayBuffer>;
@@ -184,17 +207,24 @@ export function createRenderer(canvas:HTMLCanvasElement){
       const j=i*16,a=i*3,b=i*4;
       for(let k=0;k<3;k++){pixels[j+k]=next.positions[a+k];pixels[j+4+k]=next.scales[a+k];}
       for(let k=0;k<4;k++){pixels[j+8+k]=next.rotations[b+k];pixels[j+12+k]=next.colors[b+k];}
+      pixels[j+3]=i<(next.primaryCount??0)?(next.uv?.[2*i]??0):-1;
+      pixels[j+7]=next.uv?.[2*i+1]??0;
       red+=next.colors[b];green+=next.colors[b+1];blue+=next.colors[b+2];
     }
     tint=[.045+red/n*.12,.077+green/n*.125,.115+blue/n*.145];
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,2048,rows,0,gl.RGBA,gl.FLOAT,pixels);
+    const {surface}=next;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,surface?.width??1,surface?.height??1,0,gl.RGBA,gl.UNSIGNED_BYTE,surface?.rgba??null);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
   }
-  function draw(width:number,height:number,view:View,look:Look,scatter=0,clock=0,clean=false){
+  function draw(width:number,height:number,view:View,look:Look,clean=false){
     if(gl.isContextLost())throw new Error('三维画布已失去连接，请重新打开空间相册。');
     if(width!==canvas.width||height!==canvas.height){canvas.width=width;canvas.height=height;}
     gl.viewport(0,0,width,height);
     gl.disable(gl.BLEND);gl.useProgram(back.program);gl.bindVertexArray(null);
-    gl.uniform2f(back.u('resolution'),width,height);gl.uniform1f(back.u('clock'),clock);
+    gl.uniform2f(back.u('resolution'),width,height);
     gl.uniform3fv(back.u('tint'),tint);
     gl.drawArrays(gl.TRIANGLES,0,3);
     if(!cloud)return canvas;
@@ -222,7 +252,13 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.uniform2f(front.u('offset'),cam?(cam.cx-cam.width*.5)*fit*zoom:0,(clean?0:-height*.016)+(cam?(cam.cy-cam.height*.5)*fit*zoom:0));
     gl.uniform3f(front.u('target'),0,0,cam?3:0);
     gl.uniform1f(front.u('distanceZ'),cam?3:3.25);
-    gl.uniform1f(front.u('scatter'),scatter);
+    gl.uniform1i(front.u('detail'),1);
+    gl.uniform1i(front.u('textured'),!cloud.surface?0:cam?1:cloud.uv?2:0);
+    if(cam)gl.uniform4f(front.u('intrinsics'),cam.fx/cam.width,cam.fy/cam.height,cam.cx/cam.width,cam.cy/cam.height);
+    else if(cloud.surface){
+      const aspect=cloud.surface.width/cloud.surface.height;
+      gl.uniform4f(front.u('intrinsics'),.5/Math.min(1.01,Math.max(.53,.72*aspect)),1/Math.min(1.51,Math.max(1.12,2.05/aspect)),0,0);
+    }
     gl.uniform2f(front.u('resolution'),width,height);
     gl.uniform1i(front.u('look'),['natural','paint','points','cyan'].indexOf(look));
     gl.drawElements(gl.TRIANGLES,cloud.count*6,gl.UNSIGNED_INT,0);
@@ -235,7 +271,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
   }
   function destroy(){
     if(fence)gl.deleteSync(fence);
-    gl.deleteTexture(texture);gl.deleteBuffer(indices);gl.deleteVertexArray(vao);
+    gl.deleteTexture(detail);gl.deleteTexture(texture);gl.deleteBuffer(indices);gl.deleteVertexArray(vao);
     gl.deleteProgram(front.program);gl.deleteProgram(back.program);
   }
   return {set,draw,canDraw,destroy};

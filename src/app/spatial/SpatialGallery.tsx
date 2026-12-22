@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ArrowRight, Box, Check, ChevronLeft, Download, Eye, Film, ImagePlus, Images,
   LayoutGrid, LoaderCircle, MapPin, Maximize, Minimize, Minus, Orbit, Pause, Play, Plus, RotateCcw,
-  Upload, X } from 'lucide-react';
+  Upload, X, Shapes, ChevronRight, Hand, PanelsTopLeft, Snowflake, Sunset, Fan, Map as MapIcon, GalleryHorizontalEnd, Flower2, Blocks, Waves } from 'lucide-react';
 import type { PhotoRecord } from '../../domain';
 import { useAssetURL, useProject, useServices, saveBlob } from '../context';
 import { createStage, type Stage } from './stage';
@@ -10,10 +10,15 @@ import { DEPTH_URL } from './depthModel';
 import { stages } from './queue';
 import type { Look } from './renderer';
 import type { GaussianCloud } from './types';
+import { presets, labelFor, type Scene } from './scenes';
+import type { Motion } from './motion';
 import './gallery.css';
 
+const sceneIcons={theatre:PanelsTopLeft,globe:Snowflake,tide:Sunset,fan:Fan,atlas:MapIcon,
+  filmstrip:GalleryHorizontalEnd,cathedral:Flower2,voxel:Blocks,silk:Waves,orbit:Orbit};
+
 type Props={onClose:()=>void;onImport:(files:File[])=>Promise<void>;phase:string;notice:string;onMap:(id:string)=>void};
-type Panel='grid'|'export'|'queue';
+type Panel='grid'|'export'|'queue'|'presets';
 const looks:Record<Look,string>={natural:'原色',paint:'油彩',points:'星尘',cyan:'蓝晒'};
 const pad=(n:number)=>String(n).padStart(2,'0');
 const titleOf=(p:PhotoRecord)=>p.name.replace(/\.[^.]+$/,'')||p.name;
@@ -30,8 +35,8 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const {spatial}=useServices(),{library}=useProject(),photos=library.photos;
   const jobs=useSyncExternalStore(spatial.subscribe,spatial.snapshot);
   const [sample,setSample]=useState(!photos.length),[index,setIndex]=useState(0);
-  const [panel,setPanel]=useState<Panel>(),[island,setIsland]=useState(false),[look,setLook]=useState<Look>('natural');
-  const [playing,setPlaying]=useState(false),[drift,setDrift]=useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [panel,setPanel]=useState<Panel>(),[scene,setScene]=useState<Scene>('space'),[look,setLook]=useState<Look>('natural');
+  const [playing,setPlaying]=useState(false),[motion,setMotion]=useState<Motion>('still');
   const [model,setModel]=useState<GaussianCloud>(),[error,setError]=useState(''),[gpuError,setGpuError]=useState('');
   const [switching,setSwitching]=useState(false);
   const [full,setFull]=useState(false),[saving,setSaving]=useState(''),[comparing,setComparing]=useState(false);
@@ -48,7 +53,13 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const failures=[...jobs.values()].filter(job=>job.stage==='failed').length;
   const pending=jobs.size-ready-failures,paused=spatial.isPaused();
   const original=useAssetURL(photo?.proxyAssetId??id);
-  const selectedStyle=demo||island?'浮岛':'空间';
+  const selectedStyle=demo?'浮岛':labelFor(scene);
+  const presetIndex=presets.findIndex(([id])=>scene===id);
+  const selectScene=(next:Scene)=>{
+    setPanel(undefined);setPlaying(false);setComparing(false);
+    setMotion('still');setScene(next);setLook('natural');setError('');
+  };
+  const stepScene=(step:number)=>selectScene(presets[(presetIndex+step+presets.length)%presets.length][0]);
   const busy=!!saving||importing;
   const aspect=format==='auto'?(model?.camera?model.camera.width/model.camera.height:1):Number(format);
   const move=(step:number)=>{
@@ -66,7 +77,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
     root.showModal();
     const changed=()=>setFull(document.fullscreenElement===root);
     document.addEventListener('fullscreenchange',changed);
-    try{stage.current=createStage(canvas.current!,setGpuError);}
+    try{stage.current=createStage(canvas.current!,setGpuError,()=>setMotion('still'));}
     catch(e){setGpuError(errorText(e));}
     return ()=>{
       abort.current?.abort();stage.current?.destroy();document.removeEventListener('fullscreenchange',changed);
@@ -74,7 +85,8 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
       root.close();
     };
   },[]);
-  useEffect(()=>{stage.current?.drift(drift);},[drift]);
+  useEffect(()=>{stage.current?.drift(motion);},[motion]);
+  useEffect(()=>{stage.current?.suspend(!!panel||comparing||!model);},[panel,comparing,model]);
   useEffect(()=>{stage.current?.style(look);},[look]);
   useEffect(()=>{
     const controller=new AbortController();
@@ -84,7 +96,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
     if(photo&&status?.stage!=='ready')return;
     const load=async()=>{
       try{
-        const result=photo?await spatial.scene(photo,island,controller.signal):sampleIsland(n);
+        const result=photo?await spatial.scene(photo,scene,controller.signal):sampleIsland(n);
         if(controller.signal.aborted)return;
         setModel(result);
         stage.current?.set(result);
@@ -94,7 +106,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
     void load();
     return ()=>controller.abort();
     // Only a changed asset, geometry, or readiness should rebuild the GPU texture.
-  },[id,demo,n,island,status?.stage,spatial]);
+  },[id,demo,n,scene,status?.stage,spatial]);
   useEffect(()=>{
     if(!playing||panel||busy||total<2)return;
     const timer=setTimeout(()=>setIndex((n+1)%total),model?7400:status?.stage==='failed'?2200:15000);
@@ -189,18 +201,30 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
       </header>
       <div className="sg-looks" aria-label="场景风格" role="group">
         {!demo&&<div className="sg-geometry">
-          <button aria-pressed={!island} onClick={()=>setIsland(false)}>空间</button>
-          <button aria-pressed={island} onClick={()=>setIsland(true)}>浮岛</button>
+          <button aria-pressed={scene==='space'} onClick={()=>selectScene('space')}>空间</button>
+          <button aria-pressed={scene==='island'} onClick={()=>selectScene('island')}>浮岛</button>
         </div>}
         {(Object.keys(looks) as Look[]).map(key=><button key={key} aria-pressed={look===key} onClick={()=>setLook(key)}>
           <i className={'sg-pigment '+key}/>{looks[key]}
         </button>)}
       </div>
+      {!demo&&<div className="sg-switch" role="group" aria-label="场景造型">
+        {presetIndex>=0&&nav('上个造型',()=>stepScene(-1),<ChevronLeft/>)}
+        <button className="sg-scene-menu" aria-label="选择造型" onClick={()=>open('presets')}>
+          <Shapes/>{presetIndex<0?'探索造型':selectedStyle}<span>{presetIndex<0?'10':pad(presetIndex+1)+' / 10'}</span>
+        </button>
+        {presetIndex>=0&&nav('下个造型',()=>stepScene(1),<ChevronRight/>)}
+      </div>}
       <div className="sg-camera">
         {nav('放大场景',()=>stage.current?.zoom(1.2),<Plus/>)}
         {nav('缩小场景',()=>stage.current?.zoom(1/1.2),<Minus/>)}
         {nav('重置视角',()=>stage.current?.reset(),<RotateCcw/>)}
-        {nav('自动运镜',()=>setDrift(!drift),<Orbit/>,false,drift)}
+        <label className="sg-motion" title="运镜幅度">
+          {motion==='still'?<Hand/>:<Orbit/>}
+          <select aria-label="运镜幅度" value={motion} onChange={e=>setMotion(e.target.value as Motion)}>
+            <option value="still">静止</option><option value="gentle">微动</option><option value="wide">舒展</option>
+          </select>
+        </label>
         {!demo&&nav('对比原图',()=>setComparing(!comparing),<Eye/>,!original,comparing)}
       </div>
       {(!model&&!switching||gpuError||comparing)&&<div className="sg-wait" role="status">
@@ -233,11 +257,22 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
         <ImagePlus/>{photos.length?'我的照片':'用我的照片建模'}
       </button>}
     </div>
-    {!panel&&(phase||importing||notice||error&&model)&&<div role="status" className="sg-notice">{phase||(importing?'处理中…':error||notice)}</div>}
+    {!panel&&switching&&<div className="sg-progress" role="status">正在生成{selectedStyle}…</div>}
+    {!panel&&!switching&&(phase||importing||notice||error&&model)&&<div role="status" className="sg-notice">{phase||(importing?'处理中…':error||notice)}</div>}
     {panel&&<div className="sg-shade" onClick={e=>{if(e.target===e.currentTarget&&!busy)setPanel(undefined);}}>
       <section className={'sg-panel '+panel}>
-        <header><h2>{panel==='grid'?'全部场景':panel==='queue'?'本机建模':'导出场景'}</h2>
+        <header><h2>{panel==='grid'?'全部场景':panel==='queue'?'本机建模':panel==='presets'?'选择造型':'导出场景'}</h2>
           {nav('关闭面板',()=>setPanel(undefined),<X/>)}</header>
+        {panel==='presets'&&<>
+          <p>同一张照片，十种立体造型。选择后默认静止，拖动可看侧面。</p>
+          <div className="sg-collection">{presets.map(([key,name,note],i)=>{
+            const Icon=sceneIcons[key];
+            return <button key={key} aria-label={name} aria-pressed={scene===key} onClick={()=>selectScene(key)}>
+              <Icon/><span><strong>{name}</strong><small>{note}</small></span><b>{pad(i+1)}</b>
+            </button>;
+          })}</div>
+          <p>部分造型包含合成光影和装饰，地形与路径仅作示意。</p>
+        </>}
         {panel==='grid'&&<>
           <button className="sg-text" onClick={()=>picker.current?.click()}><ImagePlus/>导入照片</button>
           {!!photos.length&&<div className="sg-grid">{photos.map((p,i)=><button key={p.id} onClick={()=>choose(i,false)} aria-current={!demo&&n===i}>
@@ -269,7 +304,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
               <button disabled={!!gpuError} onClick={()=>void output('video')}><Film/>运镜视频<small>6 秒 · 24 fps</small></button>
               <button onClick={()=>void output('model')}><Box/>高斯模型<small>3DGS · PLY</small></button>
             </div>
-            <p>图片和视频保留当前风格，按所选画幅重新取景。PLY 保存当前几何与原始高斯颜色，不含屏幕滤镜和 EXIF。</p>
+            <p>图片和视频保留当前风格。视频默认水平微动，选择“舒展”可增大幅度。PLY 仅保存高斯几何和点颜色，不包含高清纹理、屏幕滤镜和 EXIF。</p>
           </>}
         </>}
         {error&&<p role="alert">{error}</p>}

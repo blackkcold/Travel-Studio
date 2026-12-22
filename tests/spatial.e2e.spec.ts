@@ -124,3 +124,40 @@ test('automatic photo reconstruction, original comparison, PLY and offline cache
   expect(network.errors).toEqual([]);
   expect(network.writes).toEqual([]);
 });
+
+test('ten selectable photo scenes start still, reuse depth and stop motion when touched',async ({page})=>{
+  const weights=process.env.TRAVEL_DEPTH_MODEL;
+  test.skip(!weights,'Provide the pinned depth model to exercise local photo scenes');
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  let downloads=0;
+  await page.route(localModel,route=>{downloads++;return route.fulfill({path:weights!});});
+  await importFromWelcome(page,[UNKNOWN_PHOTO]);
+  await button(page,'空间相册').click();
+  const root=gallery(page);
+  await expect(root.getByTitle('查看建模队列')).toHaveText('1 / 1',{timeout:120000});
+  const motion=root.getByLabel('运镜幅度',{exact:true});
+  await expect(motion).toHaveValue('still');
+  await button(root,'选择造型').click();
+  await expect(root.locator('.sg-collection button')).toHaveCount(10);
+  await button(root,'落日剧场').click();
+  const counts=new Set<string>();
+  for(const name of ['落日剧场','初雪水晶球','镜湖暮色','金箔折扇','地形手记','弧光底片','玫瑰花窗','积木山谷','极光长夜','星环旅人']){
+    if(counts.size)await button(root,'下个造型').click();
+    await expect(root.locator('.sg-caption')).toContainText(name);
+    await expect(button(root,'导出场景')).toBeEnabled();
+    await expect(root.locator('.sg-caption p')).toContainText('个高斯');
+    counts.add(await root.locator('.sg-caption p').innerText());
+    await expect(motion).toHaveValue('still');
+  }
+  expect(counts.size).toBe(10);
+  expect(downloads).toBe(1);
+  await motion.selectOption('gentle');
+  await page.mouse.click(180,410);
+  await expect(motion).toHaveValue('still');
+  expect((await exportModel(page)).camera).toBeUndefined();
+  await button(root,'下个造型').click();
+  await expect(root.locator('.sg-caption')).toContainText('落日剧场');
+  await button(root,'空间').click();
+  await expect(root.locator('.sg-caption')).toContainText('空间 · 原色');
+});

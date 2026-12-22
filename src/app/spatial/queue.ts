@@ -1,3 +1,4 @@
+import type { Scene } from './scenes';
 import type { PhotoRecord } from '../../domain';
 import type { AssetStore, DepthField, spatialCache } from '../../storage';
 import type { GaussianCloud } from './types';
@@ -17,7 +18,7 @@ async function pixels(assets:AssetStore,photo:PhotoRecord) {
   if(!blob)throw new Error('找不到照片，请重新导入。');
   return createImageBitmap(blob);
 }
-function lift(bitmap:ImageBitmap,field:DepthField,island:boolean,signal:AbortSignal):Promise<GaussianCloud>{
+function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal):Promise<GaussianCloud>{
   if(signal.aborted){bitmap.close();return Promise.reject(aborted());}
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('./lift.worker.ts',import.meta.url),{type:'module'});
@@ -27,7 +28,7 @@ function lift(bitmap:ImageBitmap,field:DepthField,island:boolean,signal:AbortSig
     signal.addEventListener('abort',cancel,{once:true});
     worker.onmessage=({data})=>{stop();if(data.error)reject(new Error(data.error));else resolve(data.cloud);};
     worker.onerror=()=>{stop();reject(new Error('无法启动本地建模线程。'));};
-    worker.postMessage({bitmap,field,island},[bitmap]);
+    worker.postMessage({bitmap,field,scene},[bitmap]);
   });
 }
 
@@ -139,7 +140,7 @@ export class SpatialQueue {
           try{await this.cache.put(id,field);}catch{this.volatile.set(id,field);persisted=false;}
         }
         signal.throwIfAborted();this.set(id,{stage:'building'});
-        const cloud=await lift(bitmap,field,false,signal);
+        const cloud=await lift(bitmap,field,'space',signal);
         signal.throwIfAborted();
         this.last={id,cloud};
         this.set(id,{stage:'ready',count:cloud.count,cached:persisted});
@@ -152,15 +153,15 @@ export class SpatialQueue {
       this.running=undefined;void this.pump();
     }
   }
-  async scene(photo:PhotoRecord,island:boolean,signal:AbortSignal){
+  async scene(photo:PhotoRecord,scene:Scene,signal:AbortSignal){
     const id=photo.assetId;
-    if(!island&&this.last?.id===id)return this.last.cloud;
+    if(scene==='space'&&this.last?.id===id)return this.last.cloud;
     const field=await this.field(id);
     signal.throwIfAborted();
     if(!field){
       this.set(id,{stage:'failed',error:'本机深度缓存已清除，请重新生成。'});
       throw new Error('本机深度缓存已清除，请重新生成。');
     }
-    return lift(await pixels(this.assets,photo),field,island,signal);
+    return lift(await pixels(this.assets,photo),field,scene,signal);
   }
 }

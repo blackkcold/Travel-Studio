@@ -8,5 +8,8 @@ export interface GaussianCloud {
   scales: Float32Array;
   rotations: Float32Array;
   relief?: boolean; // Photo-derived miniature, with a limited viewing angle.
+  surface?: { width:number; height:number; rgba:Uint8ClampedArray };
+  uv?: Float32Array; // Interleaved source coordinates for textured miniature surfaces.
+  primaryCount?: number; // Excludes the generated occlusion layer.
   camera?: { width: number; height: number; fx: number; fy: number; cx: number; cy: number };
 }

@@ -31,7 +31,7 @@ function fixture() {
   const decode = vi.fn(async () => ({ close: vi.fn() }));
   vi.stubGlobal('createImageBitmap', decode);
 
-  type Job = { id?: number; modelFile?: Blob; field?: DepthField; island?: boolean };
+  type Job = { id?: number; modelFile?: Blob; field?: DepthField; scene?: string };
   const posts: { job: Job; worker: MockWorker; reply: (result: object) => void }[] = [];
   class MockWorker {
     onmessage: ((event: { data: object }) => void) | null = null;
@@ -66,7 +66,7 @@ describe('SpatialQueue', () => {
     expect(status('a')).toBe('inference');
     await respond(field);
     expect(status('a')).toBe('building');
-    expect(posts[1].job.island).toBe(false);
+    expect(posts[1].job.scene).toBe('space');
     await respond(lifted);
     expect(status('a')).toBe('ready');
     expect(posts[2].worker).toBe(first.worker);
@@ -129,14 +129,14 @@ describe('SpatialQueue', () => {
     fields.set('a', field);
     queue.sync([a]);
     await flush();
-    expect(posts[0].job).toMatchObject({ field, island: false });
+    expect(posts[0].job).toMatchObject({ field, scene: 'space' });
     await respond(lifted);
     const signal = new AbortController().signal;
-    expect(await queue.scene(a, false, signal)).toBe(lifted.cloud);
-    const island = queue.scene(a, true, signal);
+    expect(await queue.scene(a, 'space', signal)).toBe(lifted.cloud);
+    const island = queue.scene(a, 'island', signal);
     await flush();
     expect(posts).toHaveLength(2);
-    expect(posts[1].job).toMatchObject({ field, island: true });
+    expect(posts[1].job).toMatchObject({ field, scene: 'island' });
     await respond({ cloud: { count: 5 } });
     await expect(island).resolves.toEqual({ count: 5 });
     expect(cache.put).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('SpatialQueue', () => {
     await respond(field);
     await respond(lifted);
     expect(queue.snapshot().get('a')).toMatchObject({ stage: 'ready', cached: false });
-    const island = queue.scene(a, true, new AbortController().signal);
+    const island = queue.scene(a, 'island', new AbortController().signal);
     await flush();
     expect(posts[2].job.field).toEqual(field);
     await respond(lifted);
