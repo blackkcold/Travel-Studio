@@ -145,16 +145,24 @@ export function createMemoryStore(): StorageBundle {
 
 export interface StartupRecovery { message: string; sourceProjectId?: string; restoredProjectId?: string; revision?: number }
 /** Recover a usable history copy without deleting or overwriting an incompatible local document. */
-export async function recoverLatestProject(storage: StorageBundle, options: { validate?: (project: ProjectDocument) => void } = {}): Promise<{ project?: ProjectDocument; recovery?: StartupRecovery }> {
+export async function recoverLatestProject(storage: StorageBundle, options: { validate?: (project: ProjectDocument) => void; preferredId?: string } = {}): Promise<{ project?: ProjectDocument; recovery?: StartupRecovery }> {
   let failure: string;
   const validate = async (project: ProjectDocument) => {
     assertValidProject(project);
     options.validate?.(project);
     for (const assetId of collectAssetReferences(project)) if (!await storage.assets.getManifest(assetId)) throw new Error(`缺少资源 ${assetId.slice(0, 12)}。`);
   };
-  try { const project = await storage.projects.latestProject(); if (project) await validate(project); return { project }; }
+  try {
+    const preferred = options.preferredId ? await storage.projects.loadProject(options.preferredId) : undefined;
+    const project = preferred ?? await storage.projects.latestProject();
+    if (project) await validate(project);
+    return { project };
+  }
   catch (error) { failure = error instanceof Error ? error.message : String(error); }
   const projects = await storage.projects.listProjects();
+  // Try the active project's own revision history before unrelated documents.
+  const index = projects.findIndex(item => item.id === options.preferredId);
+  if (index > 0) projects.unshift(...projects.splice(index, 1));
   for (const entry of projects) {
     const versions = (await storage.projects.listRevisions(entry.id)).sort((a, b) => b - a);
     const candidates: ProjectDocument[] = [];

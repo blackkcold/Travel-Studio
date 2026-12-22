@@ -21,10 +21,23 @@ export async function bootstrap() {
   const storage = await createBrowserStore();
   const extensions=new ExtensionRegistry();
   function restoreDesigns(doc:ProjectDocument){for(const art of doc.artworks){for(const manifest of [art.embeddedStyle,art.embeddedTemplate]){if(!manifest)continue;installDesignManifest(manifest);const entry=extensions.register(manifest);extensions.activate(entry.manifest.id,entry.manifest.version);extensions.retain(entry.manifest.id,entry.manifest.version,art.id);}resolveStyle(art);resolveTemplate(art);}}
-  const recovered=await recoverLatestProject(storage,{validate:restoreDesigns});
+  // A newly saved blank project may have a later timestamp than an imported
+  // archive. Keep the active ID per tab, without rewriting project metadata.
+  const activeKey = 'travel-studio.active-project';
+  let activeId: string | undefined;
+  try { activeId = sessionStorage.getItem(activeKey) ?? undefined; } catch { /* Storage can be restricted. */ }
+  const recovered=await recoverLatestProject(storage,{validate:restoreDesigns, preferredId:activeId});
   const project = recovered.project ?? createEmptyProject();
   const startupRecovery=recovered.recovery;
   const document = new DocumentStore(project);
+  const rememberProject = () => {
+    const id = document.document.id;
+    if (id === activeId) return;
+    activeId = id;
+    try { sessionStorage.setItem(activeKey, id); } catch { /* Reopen by last edit time if unavailable. */ }
+  };
+  rememberProject();
+  document.subscribe(rememberProject);
   const savedWorkspace=await storage.projects.loadWorkspace(project.id)??(startupRecovery?.sourceProjectId?await storage.projects.loadWorkspace(startupRecovery.sourceProjectId):undefined);
   const workspace:WorkspaceState=savedWorkspace?{...savedWorkspace,projectId:project.id}:{...createWorkspace(project.id),...(project.artworks[0]?{activeArtworkId:project.artworks[0].id,mode:'artwork' as const}:{})};
   if(workspace.activeArtworkId&&!project.artworks.some(art=>art.id===workspace.activeArtworkId)){workspace.activeArtworkId=project.artworks[0]?.id;workspace.mode=workspace.activeArtworkId?'artwork':'atlas';}
