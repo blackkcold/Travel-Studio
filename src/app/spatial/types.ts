@@ -7,6 +7,9 @@ export interface GaussianCloud {
   colors: Float32Array; // unpremultiplied sRGB + opacity, 0..1
   scales: Float32Array;
   rotations: Float32Array;
+  baseCount?:number;
+  miniature?:[number,number];
+  rearDetail?:boolean; // Restrict detail to observed splats.
   relief?: boolean; // Photo-derived miniature, with a reduced automatic camera sweep.
   surface?: { width:number; height:number; rgba:Uint8ClampedArray };
   uv?: Float32Array; // Interleaved source coordinates for textured miniature surfaces.

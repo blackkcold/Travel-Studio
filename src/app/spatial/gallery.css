@@ -192,3 +192,9 @@
 @media(max-width:1060px) and (min-width:901px){.sg-back span{display:none}.sg-ui>header{left:12px;right:12px}}
 @media(max-width:620px){.sg-collection .sg-thumb{width:49px}.sg-switch .sg-icon{min-width:32px}.sg .sg-adjust{padding:0 9px;gap:4px}.sg .sg-scene-menu{padding:0 10px}}
 @media(max-height:600px) and (orientation:landscape){.sg-switch{left:42%}.sg-switch .sg-icon{min-width:28px}.sg .sg-adjust{padding:0 8px;gap:4px}.sg-tools .sg-icon{min-width:32px}}
+.sg-panel.rebuild label input{width:18px;height:18px;accent-color:var(--accent)}
+.sg-panel.rebuild h3{color:var(--accent);overflow-wrap:anywhere}
+.sg-panel.rebuild .sg-actions button[aria-pressed=true]{border-color:var(--accent)}
+@media(max-width:1170px){.sg-back span{display:none}.sg .sg-all span{display:none}.sg .sg-all{margin:0;padding:0}}
+@media(max-width:390px){.sg-tools .sg-icon,.sg-tools .sg-all{min-width:34px}.sg .sg-job{padding:0 3px}}
+@media(max-height:600px) and (orientation:landscape) and (max-width:855px){.sg-switch{top:57px;left:50%}.sg .sg-add{top:57px}}

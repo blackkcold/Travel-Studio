@@ -32,8 +32,8 @@ uniform highp sampler2D model;
 uniform mat3 view;
 uniform vec3 target;
 uniform float distanceZ;
-uniform int textured;
-uniform float detailWeight;
+uniform int textured,baseCount;
+uniform float detailWeight,rearWeight;
 uniform vec4 intrinsics;
 uniform vec2 resolution,focal,offset;
 uniform int look;
@@ -53,6 +53,12 @@ void main(){
   photoUV=vec2(0.);
   vec4 q=texelFetch(model,uv+ivec2(2,0),0);
   ink=texelFetch(model,uv+ivec2(3,0),0);
+  if(int(id)>=baseCount){
+    // Keep the original straight-on view exact. Reveal the infill gradually
+    // while rotating, including when crossing 360 degrees in reverse.
+    ink.a*=smoothstep(0.,.022,1.-view[2].z);
+    if(ink.a<=0.){gl_Position=vec4(3.,3.,3.,1.);return;}
+  }
   vec3 p=view*w;
   p.z+=distanceZ;
   if(p.z<=0.01){gl_Position=vec4(3.,3.,3.,1.);return;}
@@ -95,6 +101,18 @@ void main(){
   if(surface==2&&view[0].x==1.&&view[1].y==1.){
     photoUV=vec2(point.w,scaleUV.w)+(px-center)*distanceZ/focal*intrinsics.xy;
     photoMix=.9;
+  }else if(surface==1&&rearWeight>0.){
+    // Back of the original sheet. Use the source plane only when the entire
+    // footprint intersects from behind. Hidden surfels have no photo UV.
+    mat3 iv=transpose(view);
+    vec3 eye=target-iv*vec3(0.,0.,distanceZ);
+    float safe=(eye.z-point.z)/p.z-3.96*radius.x*length(view[2].xy/focal);
+    if(safe>.48&&radius.x<6.*radius.y){
+      vec3 ray=iv*vec3((px-offset)/focal,1.);
+      vec3 hit=eye+ray*((point.z-eye.z)/ray.z);
+      photoUV=intrinsics.zw+intrinsics.xy*hit.xy/hit.z;
+      photoMix=rearWeight*smoothstep(.48,.85,safe)*(1.-smoothstep(2.,6.,radius.x/radius.y));
+    }
   }else if(surface!=0&&detailWeight>0.){
     mat3 inverseView=transpose(view);
     vec3 eye=target-inverseView*vec3(0.,0.,distanceZ);
@@ -242,16 +260,16 @@ export function createRenderer(canvas:HTMLCanvasElement){
     order=new DepthOrder(next.positions,n);
     triangles=new Uint32Array(n*6);
     const pixels=new Float32Array(rows*2048*4);
-    let red=0,green=0,blue=0;
+    let red=0,green=0,blue=0;const tintCount=next.baseCount??n;
     for(let i=0;i<n;i++){
       const j=i*16,a=i*3,b=i*4;
       for(let k=0;k<3;k++){pixels[j+k]=next.positions[a+k];pixels[j+4+k]=next.scales[a+k];}
       for(let k=0;k<4;k++){pixels[j+8+k]=next.rotations[b+k];pixels[j+12+k]=next.colors[b+k];}
       pixels[j+3]=i<(next.primaryCount??0)?(next.uv?.[2*i]??0):-1;
       pixels[j+7]=next.uv?.[2*i+1]??0;
-      red+=next.colors[b];green+=next.colors[b+1];blue+=next.colors[b+2];
+      if(i<tintCount){red+=next.colors[b];green+=next.colors[b+1];blue+=next.colors[b+2];}
     }
-    tint=[.045+red/n*.12,.077+green/n*.125,.115+blue/n*.145];
+    tint=[.045+red/tintCount*.12,.077+green/tintCount*.125,.115+blue/tintCount*.145];
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,2048,rows,0,gl.RGBA,gl.FLOAT,pixels);
     const {surface}=next;
     gl.activeTexture(gl.TEXTURE1);
@@ -259,7 +277,7 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.activeTexture(gl.TEXTURE0);
   }
-  function draw(width:number,height:number,view:View,look:Look,clean=false){
+  function draw(width:number,height:number,view:View,look:Look,clean=false,cal?:{pose:number[];k:number[]}){
     if(gl.isContextLost())throw new Error('三维画布已失去连接，请重新打开空间相册。');
     if(width!==canvas.width||height!==canvas.height){canvas.width=width;canvas.height=height;}
     gl.viewport(0,0,width,height);
@@ -270,9 +288,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
     if(!cloud)return canvas;
     const {yaw,pitch,zoom}=view;
     const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
-    const matrix=[c,s*sp,-s*cp,0,cp,sp,s,-c*sp,c*cp];
+    const matrix=cal?cal.pose.filter((_,i)=>i%4!==3):[c,s*sp,-s*cp,0,cp,sp,s,-c*sp,c*cp];
     gl.useProgram(front.program);gl.enable(gl.BLEND);gl.bindVertexArray(vao);
-    if(Math.abs(yaw-previousYaw)+Math.abs(pitch-previousPitch)>.001){
+    if(cal||Math.abs(yaw-previousYaw)+Math.abs(pitch-previousPitch)>.001){
       const ids=order.sort(matrix[2],matrix[5],matrix[8]);
       // A single indexed batch avoids per-instance draw overhead on software
       // WebGL. The vertex index selects a Gaussian and one corner of its quad.
@@ -293,15 +311,25 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.uniform3f(front.u('target'),0,0,cam?3:0);
     gl.uniform1f(front.u('distanceZ'),distanceZ);
     gl.uniform1f(front.u('detailWeight'),photoWeight(matrix[8]));
+    gl.uniform1f(front.u('rearWeight'),cloud.rearDetail?.78*photoWeight(-matrix[8]):0);
+    gl.uniform1i(front.u('baseCount'),cloud.baseCount??cloud.count);
     gl.uniform1i(front.u('detail'),1);
     gl.uniform1i(front.u('textured'),!cloud.surface?0:cam?1:cloud.uv?2:0);
     if(cam)gl.uniform4f(front.u('intrinsics'),cam.fx/cam.width,cam.fy/cam.height,cam.cx/cam.width,cam.cy/cam.height);
     else if(cloud.surface){
       const aspect=cloud.surface.width/cloud.surface.height;
-      gl.uniform4f(front.u('intrinsics'),.5/Math.min(1.01,Math.max(.53,.72*aspect)),1/Math.min(1.51,Math.max(1.12,2.05/aspect)),0,0);
+      gl.uniform4f(front.u('intrinsics'),.5/(cloud.miniature?.[0]??Math.min(1.01,Math.max(.53,.72*aspect))),1/(cloud.miniature?cloud.miniature[1]*2:Math.min(1.51,Math.max(1.12,2.05/aspect))),0,0);
     }
     gl.uniform2f(front.u('resolution'),width,height);
     gl.uniform1i(front.u('look'),['natural','paint','points','cyan'].indexOf(look));
+    if(cal){
+      const {k,pose:p}=cal;
+      gl.uniform2f(front.u('focal'),k[0],k[1]);
+      gl.uniform2f(front.u('offset'),k[2]+.5-width/2,k[3]+.5-height/2);
+      gl.uniform3f(front.u('target'),p[3],p[7],p[11]);
+      gl.uniform1f(front.u('distanceZ'),0);
+      previousPitch=Infinity;
+    }
     gl.drawElements(gl.TRIANGLES,cloud.count*6,gl.UNSIGNED_INT,0);
     if(!clean){
       if(fence)gl.deleteSync(fence);

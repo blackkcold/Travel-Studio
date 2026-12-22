@@ -79,10 +79,10 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
   canvas.addEventListener('dblclick',reset,options);
   reduced.addEventListener('change',()=>{if(reduced.matches)freeze();},options);
   const observer=new ResizeObserver(()=>{dirty=true;});observer.observe(canvas);
-  function set(model:GaussianCloud){
+  function set(model:GaussianCloud,preserveView=false){
     if(model===current)return;
     clearPointers();
-    renderer.set(model);current=model;view=home();phase=0;dirty=true;
+    renderer.set(model);current=model;if(!preserveView)view=home();phase=0;dirty=true;
   }
   function tick(time:number){
     if(disposed)return;

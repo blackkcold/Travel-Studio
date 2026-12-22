@@ -6,6 +6,14 @@
 
 [Open in browser](https://blackkcold.github.io/Travel-Studio/) · [Download](https://github.com/blackkcold/Travel-Studio/releases/latest) · [Guide in Chinese](docs/USER_GUIDE.md) · [简体中文](README.md)
 
+## Turn the photograph around
+
+![Three views of the same barn diorama at 35, 90 and 135 degrees](public/scenes/miniature.webp)
+
+Open **空间相册 → 背面与多帧**. The default side infill reduces gaps at depth edges. Choose **微缩舞台** for a framed relief with wooden sides and a decorative landscape on the reverse.
+
+Try the 18-view synthetic lighthouse under **预览 3D 浮岛 → 全部场景 → 单图背面与多帧建模**. A [calibrated RGB-D capture](docs/MULTIVIEW.md) in .tsmv format supports local fusion, optional colour refinement and PLY export. The diorama is an artistic interpretation. Save your capture separately from the project.
+
 ## One photograph, ten scenes
 
 | Paper theatre | Snow globe | Mirror lake | Gilded fan | Relief map |

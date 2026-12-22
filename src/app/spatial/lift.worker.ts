@@ -1,3 +1,6 @@
+import {complete} from './complete';
+import {resample} from './lift';
+import {miniature} from './diorama';
 import {frame,type SceneOptions} from './tuning';
 import { buildScene } from './buildScene';
 import type { DepthField } from '../../storage';
@@ -37,7 +40,15 @@ globalThis.addEventListener('message',async ({data:{bitmap,field,scene,options}}
         sides.push(ctx.getImageData(0,0,w,h));
       }finally{side.close();}
     }
-    const cloud=buildScene(scene,image,field,options,sides);
+    let cloud;
+    if(scene==='space'&&options.back==='stage'){
+      cloud=miniature(image,resample(image,field),undefined);
+    }else{
+      cloud=buildScene(scene,image,field,options,sides);
+      if(scene==='space'&&options.back!=='original'&&cloud.count){
+        cloud=complete(cloud,image,field,options.back==='extend');
+      }
+    }
     if(!cloud.count)throw new Error('照片没有可见像素。');
     const transfer=[cloud.positions.buffer,cloud.scales.buffer,cloud.rotations.buffer,cloud.colors.buffer];
     if(cloud.uv)transfer.push(cloud.uv.buffer);
