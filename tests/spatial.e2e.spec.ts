@@ -36,6 +36,12 @@ test('preview two islands, change the rendered style and export real Gaussian ge
   const root = gallery(page);
   await expect(root.getByRole('heading', { name: '风过金丘' })).toBeVisible();
   await expect(root.locator('canvas')).toBeVisible();
+  // A visible canvas can still be blank if the initial sample predates the stage.
+  await expect.poll(() => root.locator('canvas.sg-view').evaluate(canvas => {
+    const gl = (canvas as HTMLCanvasElement).getContext('webgl2')!;
+    const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    return !!program && !!gl.getUniformLocation(program, 'look') && gl.getError() === gl.NO_ERROR;
+  }), { timeout: 30000 }).toBe(true);
   await button(root, '下一幕').click();
   await expect(root.getByRole('heading', { name: '鲸湾灯塔' })).toBeVisible();
   await expect(root.locator('canvas')).toBeVisible();

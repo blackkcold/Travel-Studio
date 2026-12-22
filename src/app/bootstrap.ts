@@ -1,5 +1,5 @@
 /** M01 composition root: the only place that wires concrete storage and service adapters. */
-import { DocumentStore, createEmptyProject, createWorkspace, type WorkspaceState } from '../domain';
+import { DocumentStore, createEmptyProject, restoreWorkspace, type WorkspaceState } from '../domain';
 import { spatialCache, createBrowserStore, exportProjectPackage, importProjectPackage, persistImportedPackage, recoverLatestProject, ProjectRecoveryError } from '../storage';
 import { importPhoto, processPhoto } from '../photo';
 import { PhotonProvider, PROVIDER_POLICIES, requestAIImage, requestAILocation } from '../providers';
@@ -39,8 +39,7 @@ export async function bootstrap() {
   rememberProject();
   document.subscribe(rememberProject);
   const savedWorkspace=await storage.projects.loadWorkspace(project.id)??(startupRecovery?.sourceProjectId?await storage.projects.loadWorkspace(startupRecovery.sourceProjectId):undefined);
-  const workspace:WorkspaceState=savedWorkspace?{...savedWorkspace,projectId:project.id}:{...createWorkspace(project.id),...(project.artworks[0]?{activeArtworkId:project.artworks[0].id,mode:'artwork' as const}:{})};
-  if(workspace.activeArtworkId&&!project.artworks.some(art=>art.id===workspace.activeArtworkId)){workspace.activeArtworkId=project.artworks[0]?.id;workspace.mode=workspace.activeArtworkId?'artwork':'atlas';}
+  const workspace = restoreWorkspace(project, savedWorkspace);
   const useUI = create<UIState>((set,get)=>({workspace,saveState:'saved',savedRevision:project.revision,
     setWorkspace(patch){const next={...get().workspace,...patch};set({workspace:next});void storage.projects.saveWorkspace(next).catch(()=>undefined);},
     setSaveState(saveState,savedRevision,error){set({saveState,...(savedRevision!==undefined?{savedRevision}:{}),saveError:error});},

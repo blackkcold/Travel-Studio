@@ -96,7 +96,9 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   };
   const close=()=>{abort.current?.abort();onClose();};
 
-  useEffect(()=>{
+  // The first demo is generated synchronously by the layout effect below.
+  // Mount the stage first so its initial model is uploaded before first paint.
+  useLayoutEffect(()=>{
     const root=dialog.current!;
     root.showModal();
     const changed=()=>{
@@ -107,7 +109,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
     try{stage.current=createStage(canvas.current!,setGpuError,()=>setMotion('still'));}
     catch(e){setGpuError(errorText(e));}
     return ()=>{
-      abort.current?.abort();stage.current?.destroy();document.removeEventListener('fullscreenchange',changed);
+      abort.current?.abort();stage.current?.destroy();stage.current=undefined;document.removeEventListener('fullscreenchange',changed);
       if(ownsFull.current&&document.fullscreenElement===document.documentElement)void document.exitFullscreen().catch(()=>{});
       root.close();
     };

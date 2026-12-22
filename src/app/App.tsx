@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Orbit, ImagePlus, Map, Sparkles, Undo2, Redo2, Download, Settings2, FolderOpen, ChevronDown, Plus, Minus, Layers3, Palette, LayoutTemplate, SlidersHorizontal, ScanLine, Route, Menu, X, CircleHelp, Check, Copy, ListFilter, ArrowRight, MapPin, Activity } from 'lucide-react';
-import { applyVisitCommand, remapVisitOrder, remapVisitSelection, clone, createArtwork, createEmptyProject, createWorkspace, emptyJourney, newId, type ArtworkDocument, type CameraSpec, type Coordinate, type ElementVisibility, type ProjectDocument, type SceneNode, type SelectionRecipe, type Transform, type VisitManagementCommand, type VisitOrder } from '../domain';
+import { applyVisitCommand, remapVisitOrder, remapVisitSelection, clone, createArtwork, createEmptyProject, restoreWorkspace, emptyJourney, newId, type ArtworkDocument, type CameraSpec, type Coordinate, type ElementVisibility, type ProjectDocument, type SceneNode, type SelectionRecipe, type Transform, type VisitManagementCommand, type VisitOrder } from '../domain';
 import { buildRoute, evaluateSelection, freezeJourney, libraryFingerprint, parseTimeEvidence, refreshArtworkJourney, toggleSelection } from '../journey';
 import { minimalBounds } from '../geo';
 import { applyLayoutProposal, solveLayout } from '../composition';
@@ -118,10 +118,11 @@ export function App(){
   const applyTemplate=(id:string)=>updateArt('更换版式',a=>{a.templateId=id;const t=getTemplate(id),size=templateSize(id);a.artboard={...a.artboard,...size,physicalWidthMm:150,physicalHeightMm:150*t.ratio[1]/t.ratio[0]};a.templateVersion=t.version;a.embeddedTemplate=getDesignManifest('template',id,t.version);});
   const openProject=async(next:ProjectDocument)=>{try{
     await services.flush();services.restoreDesigns(next);const savedWorkspace=await services.storage.projects.loadWorkspace(next.id);
-    const nextWorkspace=savedWorkspace??{...createWorkspace(next.id),activeArtworkId:next.artworks[0]?.id,mode:next.artworks.length?'artwork' as const:'atlas' as const};
+    const nextWorkspace = restoreWorkspace(next, savedWorkspace);
     services.document.replace(next);ui.setWorkspace(nextWorkspace);const active=next.artworks.find(item=>item.id===nextWorkspace.activeArtworkId);
     // A restored project must not inherit collapsed panels from the empty welcome screen.
     setLeftOpen(showJourneyByDefault(next));
+    setTab('styles');
     setRightOpen(!isSmall());
     setRecipe(clone(active?.journey.recipe??emptyJourney().recipe));setOrder(clone(active?.journey.order??{mode:'manual',timeBasis:'recorded-local'}));setSession(undefined);setModal(undefined);setSelectedId(undefined);setConflict(undefined);selectionPast.current=[];selectionFuture.current=[];
   }catch(error){showNotice((error as Error).message);}};
