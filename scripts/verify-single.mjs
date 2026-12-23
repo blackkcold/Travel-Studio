@@ -1,0 +1,78 @@
+import {chromium} from 'playwright';
+import {createTravelServer} from '../server/serve.mjs';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+// Test a locally built app with a user-supplied test image. No image is
+// committed. All derivatives and the result JSON remain under ignored tmp/.
+const image=process.argv[2];
+if(!image||!fs.existsSync(image))throw Error('Pass an existing local JPEG, WebP or PNG path.');
+const mobile=process.env.PHONE==='1',name=mobile?'verify-mobile':'verify-desktop';
+fs.mkdirSync('tmp',{recursive:true});
+let server=createTravelServer({directory:process.env.DIST??'dist'});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+server.unref();
+const url='http://127.0.0.1:'+server.address().port+'/';
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:820},isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce'});
+if(mobile)await page.addInitScript(()=>{Object.defineProperty(navigator,'deviceMemory',{get:()=>2});});
+let external=[],err=[],models=[],log={version:browser.version(),external,models,err};
+page.on('pageerror',e=>{err.push(e.message);console.log('pageerror',e.message)});
+page.on('console',e=>{if(e.type()==='error')console.log('log',e.text().slice(0,160))});
+await page.route('**/*',r=>{
+ const u=r.request().url();
+ if(u.startsWith(url)){if(u.includes('.onnx'))models.push(u.split('/').pop());return r.continue()}
+ if(/^https?:/.test(u)){external.push(new URL(u).origin);return r.abort()}
+ return r.continue()
+});
+const button=(s)=>page.getByRole('button',{name:s,exact:typeof s==='string'}).first();
+const click=async s=>button(s).click({timeout:90000});
+const wait=async ()=>page.waitForFunction(()=>document.querySelector('[title="查看建模队列"]')?.textContent.includes('1 / 1'),null,{timeout:180000});
+const stat=async()=>{await page.locator('.sg-compute').waitFor({timeout:90000});return page.locator('.sg-compute').innerText()};
+const shot=async label=>{if(label==="failure")await page.screenshot({path:"tmp/"+name+"-"+label+".png",timeout:90000})};
+const root=page.getByRole('dialog',{name:'空间相册'});
+const output=async (key,s)=>{
+ const exp=button('导出场景');if(await exp.isVisible()&&!await button(s).isVisible())await exp.click();
+ const get=page.waitForEvent('download',{timeout:480000});await click(s);
+ const file=await get;
+ const bytes=fs.readFileSync(await file.path());
+ const path='tmp/'+name+'-'+key+'.'+file.suggestedFilename().split('.').pop();
+ fs.writeFileSync(path,bytes);
+ const hash=createHash('sha256').update(bytes).digest('hex');console.log('export',path,bytes.length,hash);
+ log[key]={path,bytes:bytes.length,hash};
+ if(await button('关闭面板').isVisible())await click('关闭面板');
+ return hash;
+};
+try{
+ await page.goto(url);
+ let t=Date.now();const c=page.waitForEvent('filechooser');await click('从照片开始');await(await c).setFiles(image);
+ await page.locator('.welcome-card').waitFor({state:'detached'});
+ await page.locator('.global-task').waitFor({state:'detached'});
+ await click('空间相册');await wait();
+ log.initialMs=Date.now()-t;console.log('ready',log.initialMs);
+ await root.locator('canvas.sg-view').waitFor();
+ await click('背面与多帧');log.normal=await stat();console.log('default',log.normal);
+
+ if(!mobile){
+  await click('精细重建');
+  await page.locator('.sg-compute').waitFor({state:'hidden'});
+  await wait();
+  if(!await page.locator('.sg-compute').isVisible())await click('背面与多帧');
+  log.fine=await stat();console.log('fine',log.fine);
+
+ }
+ if(await button('关闭面板').isVisible())await click('关闭面板');
+ await root.locator('canvas.sg-view').waitFor();
+ await output('model',/高斯模型/);
+ if(!mobile)await output('still',/保存画面/);
+ const before=models.length;
+ await page.reload();
+ await click('空间相册');await wait();
+ await root.locator('canvas.sg-view').waitFor();
+ await output('cached',/高斯模型/);
+ assert.equal(log.model.hash,log.cached.hash);
+ assert.equal(models.length,before); assert.equal(err.length,0);
+ if(process.env.VIDEO==='1')await output('video',/运镜视频/);
+ log.passed=true;
+}catch(e){console.log('failure',e.message);await shot('failure');process.exitCode=1}
+finally{fs.writeFileSync('tmp/'+name+'.json',JSON.stringify(log,null,2));await browser.close();server.close()}

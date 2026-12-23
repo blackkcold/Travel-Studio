@@ -1,3 +1,4 @@
+import { FrameSample } from './observation';
 import { createRenderer, home, type Look, type View } from './renderer';
 import { dragView, orbitView, pose, type Motion } from './motion';
 import type { GaussianCloud } from './types';
@@ -5,11 +6,12 @@ import type { GaussianCloud } from './types';
 const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v));
 
 export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void,stopMotion:()=>void){
-  const renderer=createRenderer(canvas);
+  const renderer=createRenderer(canvas),intervals=new FrameSample();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let view=home(),look:Look='natural',mode:Motion='still';
   let current:GaussianCloud|undefined;
   let phase=0,raf=0,previous=0,dirty=true,exporting=false,disposed=false,suspended=false;
+  let pending:GaussianCloud|undefined;
   const pointers=new Map<number,[number,number]>();
   const fixed=()=>pose(view,current,mode,phase);
   function freeze(){
@@ -60,7 +62,7 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
       const [x,y]=pointers.get(e.pointerId)!;
       view=dragView(view,e.clientX-x,e.clientY-y,canvas.clientWidth,canvas.clientHeight);
     }
-    pointers.delete(e.pointerId);
+    pointers.delete(e.pointerId);if(!pointers.size)intervals.end();
     if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
     dirty=true;
   }
@@ -80,14 +82,18 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
   reduced.addEventListener('change',()=>{if(reduced.matches)freeze();},options);
   const observer=new ResizeObserver(()=>{dirty=true;});observer.observe(canvas);
   function set(model:GaussianCloud,preserveView=false){
+    if(preserveView&&pointers.size){pending=model;return}
+    pending=undefined;
     if(model===current)return;
     clearPointers();
-    renderer.set(model);current=model;if(!preserveView)view=home();phase=0;dirty=true;
+    intervals.reset();renderer.set(model);current=model;if(!preserveView)view=home();phase=0;dirty=true;
   }
   function tick(time:number){
     if(disposed)return;
     raf=requestAnimationFrame(tick);
+    if(pending&&!pointers.size&&!exporting){try{set(pending,true);}catch(e){fail((e as Error).message);return}}
     const animate=mode!=='still'&&!pointers.size&&!suspended;
+    if(!pointers.size||!dirty||document.hidden||exporting||suspended)intervals.end();
     if(!current||exporting||document.hidden||canvas.style.visibility==='hidden'||(!dirty&&(!animate||time-previous<30)))return;
     if(!renderer.canDraw())return;
     if(animate)phase=(phase+Math.min(time-previous,65)/16500)%1;
@@ -95,17 +101,18 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
     try{
       const w=canvas.clientWidth,h=canvas.clientHeight;
       if(!w||!h)return;
-      // Retain at least CSS resolution during a drag. A final dirty frame
+      // Use a bounded render target during a drag. A final dirty frame
       // restores the full photo detail as soon as the last pointer is released.
-      const budget=pointers.size?Math.max(w*h,1400000):4200000;
+      const budget=pointers.size?(matchMedia('(pointer: coarse)').matches?921600:2073600):4200000;
       const dpr=Math.min(devicePixelRatio,2.75,2560/Math.max(w,h),Math.sqrt(Math.min(budget,4200000)/(w*h)));
       renderer.draw(Math.round(w*dpr),Math.round(h*dpr),fixed(),look);
+      if(pointers.size)intervals.render(time);
       dirty=false;
     }catch(error){cancelAnimationFrame(raf);fail((error as Error).message);}
   }
   raf=requestAnimationFrame(tick);
   function beginExport(){
-    clearPointers();exporting=true;
+    clearPointers();if(pending)set(pending,true);exporting=true;
     const base=fixed(),style=look,filmMode=mode==='wide'?'wide':'gentle';
     return {
       render:(w:number,h:number,t?:number)=>{
@@ -118,6 +125,11 @@ export function createStage(canvas:HTMLCanvasElement,fail:(message:string)=>void
   }
   return {
     set,reset,zoom,orbit,beginExport,
+    measure:()=>({...intervals.summary(),width:canvas.width,height:canvas.height}),
+    inspect(degrees:number){
+      if(!Number.isFinite(degrees))return;
+      clearPointers();freeze();view={yaw:degrees*Math.PI/180,pitch:0,zoom:.83};dirty=true;
+    },
     style(value:Look){look=value;dirty=true;},
     drift(value:Motion){view=fixed();phase=0;mode=value;dirty=true;},
     suspend(value:boolean){suspended=value;if(value)clearPointers();},

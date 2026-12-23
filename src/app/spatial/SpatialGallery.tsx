@@ -15,6 +15,9 @@ import type {Background} from './multiview.worker';
 import { atlasRoute, defaults, effects, backs, type Back, type Tuning } from './tuning';
 import { presets, labelFor, type Scene } from './scenes';
 import type { Motion } from './motion';
+import type {ComputeMode} from './accelerator';
+import type {Calibration} from './observation';
+import {ComputePicker, Inspection} from './Inspection';
 import './gallery.css';
 
 const sceneIcons={theatre:PanelsTopLeft,globe:Snowflake,tide:Sunset,fan:Fan,atlas:MapIcon,
@@ -60,7 +63,9 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const [format,setFormat]=useState('auto'),[importing,setImporting]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null),stage=useRef<Stage>(undefined);
   const picker=useRef<HTMLInputElement>(null),weights=useRef<HTMLInputElement>(null),abort=useRef<AbortController>(undefined);
-  const [back,setBack]=useState<Back>('sides');
+  const [compute,setCompute]=useState<ComputeMode>('auto');
+  const [adjustments,setAdjustments]=useState<Record<string,Calibration>>({});
+  const [back,setBack]=useState<Back>('solid');
   const capture=useCapture(()=>{setPanel(undefined);setPlaying(false);setMotion('still');setLook('natural');setComparing(false);});
   const reconstruction=capture.active;
   const pack=useRef<HTMLInputElement>(null);
@@ -75,7 +80,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const failures=photos.filter(p=>jobs.get(p.assetId)?.stage==='failed').length;
   const pending=photos.length-ready-failures,paused=spatial.isPaused();
   const original=useAssetURL(photo?.proxyAssetId??id);
-  const selectedStyle=reconstruction?backgrounds[reconstruction.mode]:demo?'浮岛':scene==='space'&&back!=='sides'?backs[back]:labelFor(scene);
+  const selectedStyle=reconstruction?backgrounds[reconstruction.mode]:demo?'浮岛':scene==='space'&&back!=='solid'?backs[back]:labelFor(scene);
   const presetIndex=presets.findIndex(([id])=>scene===id);
   const [saved,setSaved]=useState<Record<string,Tuning>>({});
   const [draft,setDraft]=useState(defaults);
@@ -85,7 +90,8 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
   const route=useMemo(()=>scene==='atlas'?atlasRoute(library):undefined,[scene,library]);
   const multi=scene==='filmstrip'&&photos.length>1;
   const extra=!reconstruction&&(scene==='atlas'&&!!route||multi);
-  const options=useMemo(()=>scene==='space'?{...settings,back}:extra&&settings.personal?{...settings,route}:settings,[settings,extra,route,scene,back]);
+  const calibration=id&&back==='solid'?adjustments[id]:undefined;
+  const options=useMemo(()=>scene==='space'?{...settings,back,...calibration}:extra&&settings.personal?{...settings,route}:settings,[settings,extra,route,scene,back,calibration]);
   const selectScene=(next:Scene)=>{
     setPanel(undefined);setPlaying(false);setComparing(false);
     setMotion('still');setScene(next);setLook('natural');setError('');
@@ -134,20 +140,22 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
       return;
     }
     const preserve=!!id&&previousSource.current===id&&scene==='space';
-    previousSource.current=scene==='space'?id:undefined;
     const controller=new AbortController();
     setSwitching(!!model&&!!photo&&status?.stage==='ready');
-    setModel(undefined);setLoadError('');setError('');setComparing(false);
+    if(!preserve||status?.stage!=='ready')setModel(undefined);setLoadError('');setError('');setComparing(false);
     if(id)spatial.prioritize(id);
-    if(photo&&status?.stage!=='ready')return;
+    if(photo&&status?.stage!=='ready'&&status?.stage!=='refining')return;
     const load=async()=>{
       try{
         const result=photo?await spatial.scene(photo,scene,controller.signal,options,
           multi&&settings.personal?[photos[(n+total-1)%total],photos[(n+1)%total]]:[]):sampleIsland(n);
         if(controller.signal.aborted)return;
         setModel(result);
-        try{stage.current?.set(result,preserve);}catch(e){setGpuError(errorText(e));}
-      }catch(e){if(!controller.signal.aborted)setLoadError(errorText(e));}
+        try{
+          stage.current?.set(result,preserve);
+          previousSource.current=scene==='space'?id:undefined;
+        }catch(e){setGpuError(errorText(e));}
+      }catch(e){if(!controller.signal.aborted){setModel(undefined);setLoadError(errorText(e));}}
       finally{if(!controller.signal.aborted)setSwitching(false);}
     };
     void load();
@@ -196,7 +204,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
     finally{setImporting(false);}
   }
   async function output(kind:'model'|'still'|'video'){
-    if(!model||busy)return;
+    if(!model||busy||switching||status?.stage==='refining')return;
     const controller=new AbortController();abort.current=controller;
     const file=title+'-'+selectedStyle;
     setSaving('正在准备导出');setError('');
@@ -249,7 +257,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
           {nav('导入照片',()=>picker.current?.click(),<ImagePlus/>)}
           {document.fullscreenEnabled&&nav(full?'退出全屏':'全屏',()=>void fullscreen(),full?<Minimize/>:<Maximize/>)}
           <button className="sg-all" onClick={()=>open('grid')} aria-label="全部场景"><LayoutGrid/><span>全部场景</span></button>
-          {nav('导出场景',()=>open('export'),<Download/>,!model)}
+          {nav('导出场景',()=>open('export'),<Download/>,!model||switching||status?.stage==='refining')}
         </div>
       </header>
       <div className="sg-looks" aria-label="场景风格" role="group">
@@ -305,7 +313,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
         <div className="sg-caption">
           <div className="sg-number"><b>{pad(n+1)}</b><i/>{pad(total)} <span>{demo?'示例浮岛':selectedStyle+' · '+looks[look]}</span></div>
           <h2 title={title}>{title}</h2>
-          <p>{photo?[location&&titleOf(photo),photo.time.value?.slice(0,10),scene==='atlas'?(settings.personal&&route?'到访连线':'装饰路线'):multi&&settings.personal?'相邻照片':'',model&&model.count.toLocaleString('zh-CN')+' 个高斯'].filter(Boolean).join(' · ')||'本地照片':sampleCaptions[n]}</p>
+          <p>{photo?[location&&titleOf(photo),photo.time.value?.slice(0,10),scene==='atlas'?(settings.personal&&route?'到访连线':'装饰路线'):multi&&settings.personal?'相邻照片':'',status?.stage==='refining'?'预览 · 正在精修':model&&model.count.toLocaleString('zh-CN')+' 个高斯'].filter(Boolean).join(' · ')||'本地照片':sampleCaptions[n]}</p>
         </div>
         <div className="sg-nav">
           {place?.coordinate&&photo?.visitId&&nav('回到拍摄地点',()=>onMap(photo.visitId!),<MapPin/>)}
@@ -334,11 +342,28 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
           {capture.progress?<div className="sg-actions"><span role="status">{capture.progress}</span>
             <button onClick={capture.cancel}>取消建模</button></div>:<>
             {photo&&<>
-              <h3>单图背面</h3>
+              <h3>单图重建</h3>
+              <p>标准档优先平衡速度和细节。精细档为实验功能，尝试多次整图估深，耗时更长，部分照片可能退化。背面由可见结构推断。</p>
+              <ComputePicker mode={compute} onChange={setCompute} disabled={busy||status?.stage!=='ready'}/>
+              <div className="sg-actions">{(['lite','normal','fine'] as const).map((quality,i)=>
+                <button key={quality} disabled={status?.stage!=='ready'||busy} aria-pressed={quality===status?.stats?.quality}
+                  onClick={()=>{setBack('solid');selectScene('space');spatial.rebuild(photo.assetId,quality,compute)}}>
+                    {['轻量重建','标准重建','精细重建'][i]}</button>)}</div>
+              {status?.stats&&<p className="sg-compute">{status.reused?'复用深度缓存 · 以下为上次估深记录 · ':'本次调用 · '}{status.stats.backend}{status.stats.passes?.length?' · 整图 '+status.stats.passes.length+' 路':''}{status.stats.input&&' · '+status.stats.input} · 局部精修 {status.stats.accepted}/{status.stats.requested}
+                {' · 全图 '+(status.stats.firstMs/1000).toFixed(2)+' 秒 · 估深共 '+(status.stats.elapsedMs/1000).toFixed(2)+' 秒 · 本次建模 '+((status.buildMs??0)/1000).toFixed(2)+' 秒'}
+                {calibration?.focalMM&&scene==='space'?' · 已校正 '+calibration.focalMM+' mm':status.camera&&' · '+({fallback:'默认视角',exif:'相机焦距',lines:'透视线估计'}[status.camera.source])}
+                {status.stats.trial&&' · CPU / GPU 自检 '+Math.round(status.stats.trial.cpuMs)+' / '+Math.round(status.stats.trial.gpuMs)+' ms · 归一化差 '+status.stats.trial.mae.toFixed(4)}
+                {status.stats.fallback&&' · '+status.stats.fallback}</p>}
+              {status?.stage==='ready'&&<Inspection key={photo.assetId} status={status} stage={stage.current}
+                disabled={busy||switching} solid={scene==='space'&&back==='solid'} calibration={calibration??{}}
+                apply={value=>{setAdjustments(v=>({...v,[photo.assetId]:value}));selectScene('space');}}
+                inspect={a=>{setMotion('still');setPlaying(false);setComparing(false);stage.current?.inspect(a);dismiss();}}/>}
+              {model?.parts&&<p>原片采样 {model.primaryCount?.toLocaleString('zh-CN')} · 推断表面 {((model.environmentStart??0)-(model.primaryCount??0)).toLocaleString('zh-CN')} · 天空 {model.parts.sky.toLocaleString('zh-CN')}。几何数组约 {(model.count*56/1048576).toFixed(1)} MiB，不含推理、贴图和显存。</p>}
+              <h3>场景表现</h3>
               <div className="sg-actions">{(Object.keys(backs) as Back[]).map(mode=>
                 <button key={mode} aria-pressed={scene==='space'&&back===mode}
                   onClick={()=>{setBack(mode);selectScene('space')}}>{backs[mode]}</button>)}</div>
-              <p>侧面补全会延伸遮挡处的颜色。微缩舞台添加木质侧壁和山景背板，背面为艺术创作。</p>
+              <p>单图重建保留前后遮挡，支持环绕查看。侧面补全、背景延伸、微缩舞台和原始空间保留旧版效果。</p>
             </>}
             {reconstruction&&<>
               <h3>{reconstruction.count} 帧 · {Math.round(reconstruction.support*100)}% 的观测高斯有多帧深度支持</h3>
@@ -414,7 +439,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
             <button disabled={busy||!!pending&&!paused} onClick={()=>weights.current?.click()}><Upload/>载入离线模型</button>
           </div>
           {temporary&&<p role="status">模型已载入，但浏览器未能缓存。空闲释放后可能需要再次载入。</p>}
-          <p>首次自动获取 <a href={DEPTH_URL} target="_blank" rel="noreferrer">Depth Anything V2 Small · 27 MB</a>。如下载受限，可暂停后载入同版本 ONNX 文件。</p>
+          <p>首次自动获取 <a href={DEPTH_URL} target="_blank" rel="noreferrer">Depth Anything V2 Small · 27 MB</a>。可暂停后载入同版本 ONNX 文件，或安装已验证的 GPU 模型后重新建模。</p>
           <div className="sg-list">{photos.map((p,i)=>{
             const job=jobs.get(p.assetId);
             return <button key={p.id} onClick={()=>choose(i,false)} disabled={busy}><Thumbnail photo={p}/><span>{titleOf(p)}<small>{job?.error||stages[job?.stage??'queued']}{job?.cached===false?' · 仅本次可用':''}</small></span>{job?.stage==='ready'&&<Check/>}</button>;
@@ -422,6 +447,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap}:Pro
         </>}
         {panel==='export'&&<>
           <p>{title} · {model?.count.toLocaleString('zh-CN')} 个高斯</p>
+          {model?.parts&&<p>PLY 仅包含实体与推断表面，排除环境天空和原片贴图。共 {model.environmentStart?.toLocaleString('zh-CN')} 个高斯。</p>}
           {(reconstruction?reconstruction.mode!=='observed':photo&&scene==='space'&&back!=='original')&&<p>含推测或装饰性补全，不代表实际背面。</p>}
           {settings.personal&&extra&&<p>{scene==='atlas'?'导出内容包含到访点的相对位置。':'导出内容包含相邻照片的局部画面。'}</p>}
           {saving?<div className="sg-actions"><span role="status">{saving}</span><button onClick={()=>abort.current?.abort()}>取消导出</button></div>:<>

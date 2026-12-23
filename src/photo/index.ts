@@ -131,7 +131,7 @@ export async function importPhoto(file: File | Blob, store: AssetStore, signal?:
   let metadata: Record<string, unknown> = {};
   try {
     // reviveValues:false is intentional: an unknown camera timezone must stay unknown.
-    metadata = await exifr.parse(file, { pick: ['Orientation', 'DateTimeOriginal', 'SubSecTimeOriginal', 'OffsetTimeOriginal', 'GPSLatitude', 'GPSLongitude', 'GPSLatitudeRef', 'GPSLongitudeRef'], translateValues: false, reviveValues: false }) ?? {};
+    metadata = await exifr.parse(file, { pick: ['Orientation', 'FocalLengthIn35mmFormat', 'DateTimeOriginal', 'SubSecTimeOriginal', 'OffsetTimeOriginal', 'GPSLatitude', 'GPSLongitude', 'GPSLatitudeRef', 'GPSLongitudeRef'], translateValues: false, reviveValues: false }) ?? {};
   } catch { warnings.push('未读取到完整 EXIF；照片可继续编辑，请核对位置和拍摄日期。'); }
   throwIfAborted(signal);
   const time = timeFromExif(metadata);
@@ -165,6 +165,10 @@ export async function importPhoto(file: File | Blob, store: AssetStore, signal?:
   if (metadata.SubSecTimeOriginal !== undefined) exif.SubSecTimeOriginal = String(metadata.SubSecTimeOriginal);
   if (typeof metadata.OffsetTimeOriginal === 'string') exif.OffsetTimeOriginal = metadata.OffsetTimeOriginal;
   if (typeof metadata.Orientation === 'number') exif.Orientation = metadata.Orientation;
+  // EXIF 0xA405 is already sensor-size adjusted. A zero value denotes unknown.
+  const equivalent = metadata.FocalLengthIn35mmFormat;
+  if (typeof equivalent === 'number' && Number.isInteger(equivalent) && equivalent > 0 && equivalent < 65535)
+    exif.FocalLengthIn35mmFormat = equivalent;
   if (coordinate) { exif.GPSLongitude = coordinate[0]; exif.GPSLatitude = coordinate[1]; }
   const photo: PhotoRecord = { id: `photo-${hash}`, assetId: original.id, thumbnailAssetId: thumbnail.id, proxyAssetId: proxy.id, name, mime: header.mime, width, height, time, exif, createdAt: new Date().toISOString() };
   return { photo, assets: [...new Map([original, thumbnail, proxy].map(asset => [asset.id, asset])).values()], coordinate, time, duplicate: !!existing, warnings };

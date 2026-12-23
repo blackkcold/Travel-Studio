@@ -17,11 +17,43 @@ export function orbitDistance({camera,positions,scales,count}:GaussianCloud){
   return distance;
 }
 
+// For a wide-angle photo the usual bounding sphere can move the eye
+// behind the calibrated source camera even at yaw=pitch=0. Fit the front
+// half of an ellipsoid with axial radius 3. Its support function gives
+// continuous clearance at every orientation. Use the sphere at the back.
+// Only preview uniforms change; the cloud and exported K stay untouched.
+export function previewOrbit(cloud:GaussianCloud){
+  const distance=orbitDistance(cloud),fixed=()=>({distance,zoom:1});
+  const {camera,positions,scales,count}=cloud;
+  if(!camera||distance<=3||camera.fx>=.92*Math.max(camera.width,camera.height))return fixed;
+  let transverse=distance;
+  for(let p=0;p<count*3;p+=3){
+    const pad=2.8*Math.max(scales[p],scales[p+1],scales[p+2])+.05;
+    const near=(Math.max(0,3-positions[p+2])+pad)/3;
+    if(near>=1)return fixed;
+    const radius=Math.sqrt(positions[p]**2+positions[p+1]**2)+pad;
+    transverse=Math.max(transverse,radius/Math.sqrt(1-near*near));
+  }
+  return (forwardZ:number)=>{
+    const c=Math.max(0,Math.min(1,forwardZ));
+    const d=Math.sqrt(9*c*c+transverse**2*(1-c*c));
+    return {distance:d,zoom:d/3};
+  };
+}
+
 // Use the original high-resolution photo within the normal viewing cone,
 // then blend to the splats' own colour before any side or rear view.
 export function photoWeight(forwardZ:number){
   const t=Math.min(1,Math.max(0,(forwardZ-.5)/.44));
   return t*t*(3-2*t);
+}
+
+// Canonicalise the camera before sorting. With sin(2π) slightly negative,
+// a full turn could change which tied splat was drawn first.
+export function orbitAngle(angle:number){
+  const circle=2*Math.PI;
+  const turn=angle-circle*Math.floor(angle/circle+.5);
+  return Math.round(turn*1e10)/1e10||0;
 }
 
 const vertex=`#version 300 es
@@ -32,7 +64,7 @@ uniform highp sampler2D model;
 uniform mat3 view;
 uniform vec3 target;
 uniform float distanceZ;
-uniform int textured,baseCount;
+uniform int textured,baseCount,environmentStart;
 uniform float detailWeight,rearWeight;
 uniform vec4 intrinsics;
 uniform vec2 resolution,focal,offset;
@@ -53,7 +85,13 @@ void main(){
   photoUV=vec2(0.);
   vec4 q=texelFetch(model,uv+ivec2(2,0),0);
   ink=texelFetch(model,uv+ivec2(3,0),0);
-  if(int(id)>=baseCount){
+  if(int(id)>=environmentStart){
+    // Overlapping sky splats compound opacity close to a grazing angle.
+    float skyFade=smoothstep(0.,.94,view[2].z);
+    ink.a*=skyFade*skyFade;
+    if(ink.a<=0.){gl_Position=vec4(3.,3.,3.,1.);return;}
+  }
+  if(int(id)>=baseCount&&int(id)<environmentStart){
     // Keep the original straight-on view exact. Reveal the infill gradually
     // while rotating, including when crossing 360 degrees in reverse.
     ink.a*=smoothstep(0.,.022,1.-view[2].z);
@@ -252,10 +290,10 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.deleteSync(fence);fence=null;
     return true;
   }
-  let tint=[.10,.15,.215],distanceZ=3.25;
+  let tint=[.10,.15,.215],orbit:ReturnType<typeof previewOrbit>;
   function set(next:GaussianCloud){
     cloud=next;previousYaw=previousPitch=Infinity;
-    distanceZ=orbitDistance(next);
+    orbit=previewOrbit(next);
     const n=next.count,rows=Math.ceil(n/512);
     order=new DepthOrder(next.positions,n);
     triangles=new Uint32Array(n*6);
@@ -286,11 +324,11 @@ export function createRenderer(canvas:HTMLCanvasElement){
     gl.uniform3fv(back.u('tint'),tint);
     gl.drawArrays(gl.TRIANGLES,0,3);
     if(!cloud)return canvas;
-    const {yaw,pitch,zoom}=view;
+    const {pitch}=view,yaw=orbitAngle(view.yaw);
     const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
     const matrix=cal?cal.pose.filter((_,i)=>i%4!==3):[c,s*sp,-s*cp,0,cp,sp,s,-c*sp,c*cp];
     gl.useProgram(front.program);gl.enable(gl.BLEND);gl.bindVertexArray(vao);
-    if(cal||Math.abs(yaw-previousYaw)+Math.abs(pitch-previousPitch)>.001){
+    if(cal||yaw!==previousYaw||pitch!==previousPitch){
       const ids=order.sort(matrix[2],matrix[5],matrix[8]);
       // A single indexed batch avoids per-instance draw overhead on software
       // WebGL. The vertex index selects a Gaussian and one corner of its quad.
@@ -304,15 +342,17 @@ export function createRenderer(canvas:HTMLCanvasElement){
     }
     gl.uniformMatrix3fv(front.u('view'),false,matrix);
     const cam=cloud.camera;
+    const preview=orbit(matrix[8]),zoom=view.zoom*preview.zoom;
     const fit=cam?Math.min(width*(clean?.96:.92)/cam.width,height*(clean?.94:.665)/cam.height):0;
     const f=Math.min(width*1.21,height*(clean?1.28:1.08));
     gl.uniform2f(front.u('focal'),(cam?cam.fx*fit:f)*zoom,(cam?cam.fy*fit:f)*zoom);
     gl.uniform2f(front.u('offset'),cam?(cam.cx-cam.width*.5)*fit*zoom:0,(clean?0:-height*.016)+(cam?(cam.cy-cam.height*.5)*fit*zoom:0));
     gl.uniform3f(front.u('target'),0,0,cam?3:0);
-    gl.uniform1f(front.u('distanceZ'),distanceZ);
+    gl.uniform1f(front.u('distanceZ'),preview.distance);
     gl.uniform1f(front.u('detailWeight'),photoWeight(matrix[8]));
     gl.uniform1f(front.u('rearWeight'),cloud.rearDetail?.78*photoWeight(-matrix[8]):0);
-    gl.uniform1i(front.u('baseCount'),cloud.baseCount??cloud.count);
+    gl.uniform1i(front.u('baseCount'),cloud.baseCount??(cloud.parts?cloud.primaryCount:undefined)??cloud.count);
+    gl.uniform1i(front.u("environmentStart"),cloud.environmentStart??cloud.count);
     gl.uniform1i(front.u('detail'),1);
     gl.uniform1i(front.u('textured'),!cloud.surface?0:cam?1:cloud.uv?2:0);
     if(cam)gl.uniform4f(front.u('intrinsics'),cam.fx/cam.width,cam.fy/cam.height,cam.cx/cam.width,cam.cy/cam.height);

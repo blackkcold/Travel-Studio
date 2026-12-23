@@ -33,7 +33,9 @@ export function dragView(view: View, dx: number, dy: number, width: number, heig
  * the horizon. At both ends of a clip velocity and displacement vanish. */
 export function pose(view: View, cloud: GaussianCloud | undefined, mode: Motion, phase: number): View {
   if (mode === 'still') return view;
-  const limit = limits(cloud)[0];
+  const inferred=cloud?.parts&&cloud.environmentStart?
+    1-(cloud.primaryCount??0)/cloud.environmentStart:0;
+  const limit = limits(cloud)[0]*(1-.4*Math.min(1,Math.max(0,inferred)));
   const amount = (mode === 'gentle' ? .23 : .52) * limit / Math.max(1,view.zoom);
   const t = Math.sin(phase * 2 * Math.PI);
   return {...view, yaw: view.yaw + amount * t * Math.abs(t)};

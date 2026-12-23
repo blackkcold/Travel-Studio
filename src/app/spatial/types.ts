@@ -8,6 +8,8 @@ export interface GaussianCloud {
   scales: Float32Array;
   rotations: Float32Array;
   baseCount?:number;
+  environmentStart?:number;
+  parts?:{structure:number;hidden:number;terrain:number;support:number;sky:number};
   miniature?:[number,number];
   rearDetail?:boolean; // Restrict detail to observed splats.
   relief?: boolean; // Photo-derived miniature, with a reduced automatic camera sweep.

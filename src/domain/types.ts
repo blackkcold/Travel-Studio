@@ -39,7 +39,7 @@ export interface PhotoRecord {
   placeId?: string;
   visitId?: string;
   createdAt: string;
-  exif?: { DateTimeOriginal?: string; SubSecTimeOriginal?: string; OffsetTimeOriginal?: string; Orientation?: number; GPSLatitude?: number; GPSLongitude?: number };
+  exif?: { DateTimeOriginal?: string; SubSecTimeOriginal?: string; OffsetTimeOriginal?: string; Orientation?: number; FocalLengthIn35mmFormat?: number; GPSLatitude?: number; GPSLongitude?: number };
 }
 export interface VisitRecord {
   id: string;

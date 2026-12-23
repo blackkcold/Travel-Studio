@@ -69,6 +69,7 @@ describe('SpatialQueue', () => {
     expect(posts[1].job.scene).toBe('space');
     await respond(lifted);
     expect(status('a')).toBe('ready');
+    expect(queue.snapshot().get('a')?.reused).toBe(false);
     expect(posts[2].worker).toBe(first.worker);
     first.reply({ error: 'stale response' });
     expect(status('c')).toBe('download');
@@ -131,6 +132,7 @@ describe('SpatialQueue', () => {
     await flush();
     expect(posts[0].job).toMatchObject({ field, scene: 'space' });
     await respond(lifted);
+    expect(queue.snapshot().get('a')?.reused).toBe(true);
     const signal = new AbortController().signal;
     expect(await queue.scene(a, 'space', signal)).toBe(lifted.cloud);
     const island = queue.scene(a, 'island', signal);
@@ -193,4 +195,16 @@ describe('SpatialQueue', () => {
     await respond(lifted);
     expect(status('a')).toBe('ready');
   });
+});
+
+it('forces a new estimate on a user-selected backend and distinguishes a cache hit',async()=>{
+ const {queue,fields,posts,cache,respond}=fixture();
+ fields.set('a',field);queue.sync([a]);await flush();await respond(lifted);
+ expect(queue.snapshot().get('a')?.reused).toBe(true);
+ queue.rebuild('a','fine','cpu');await flush();
+ expect(posts.at(-1)?.job).toMatchObject({quality:'fine',compute:'cpu'});
+ await respond(field);await respond(lifted);
+ expect(cache.get).toHaveBeenCalledTimes(1);
+ expect(cache.put).toHaveBeenCalledTimes(1);
+ expect(queue.snapshot().get('a')?.reused).toBe(false);
 });

@@ -6,11 +6,17 @@
 
 [直接体验](https://blackkcold.github.io/Travel-Studio/) · [下载桌面运行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [English](README.en.md)
 
+## 1.5.0 · 一张照片生成可环绕的立体场景
+
+导入一张照片，打开「空间相册」。先看预览，再检查局部精修、前后遮挡和推断结构。可选轻量、标准或精细。电脑与手机按本机能力选择推理后端。参见[使用步骤和精度边界](docs/SINGLE_PHOTO.md)与[硬件加速](docs/GPU_ACCELERATION.md)。
+
+在「背面与多帧」中用 7 个固定角度检查轮廓，切换「仅原片采样」核对自动补全，也可手动校正等效焦距。标准档仍为常规选择，精细档属于实验功能。导出本次推理记录可核对实际运行库、回退与耗时。网页和桌面包使用浏览器，原生加速需[单独构建宿主](native/README.md)。
+
 ## 转到照片背面
 
 ![同一张谷仓照片的微缩舞台，水平角 35°、90° 和 135°](public/scenes/miniature.webp)
 
-打开「空间相册 → 背面与多帧」。默认用侧面补点减少遮挡边缘的空洞。选择「微缩舞台」，可将照片做成浅浮雕，转过木质侧壁，背面是根据照片色彩和轮廓绘制的山景。
+打开「空间相册 → 背面与多帧」。默认选择「单图重建」。旧版的「侧面补全」仍可选。选择「微缩舞台」，可将照片做成浅浮雕，转过木质侧壁，背面是根据照片色彩和轮廓绘制的山景。
 
 想看完整环拍，从「预览 3D 浮岛 → 全部场景 → 单图背面与多帧建模」载入 **灯塔 · 18 帧**。也可导入[带相机位姿和深度的 .tsmv 采集包](docs/MULTIVIEW.md)，在本机融合、精修和导出。
 
@@ -67,6 +73,6 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-[空间建模](docs/DEPTH_MODEL.md) · [架构](docs/ARCHITECTURE.md) · [项目格式](docs/FORMAT.md) · [扩展](examples/extensions) · [验收范围](docs/ACCEPTANCE.md) · [更新记录](CHANGELOG.md)
+[空间建模](docs/DEPTH_MODEL.md) · [几何与补全](docs/geometry15.md) · [30 组精度对照](docs/compute15.md) · [架构](docs/ARCHITECTURE.md) · [项目格式](docs/FORMAT.md) · [扩展](examples/extensions) · [验收范围](docs/ACCEPTANCE.md) · [更新记录](CHANGELOG.md)
 
 [MIT](LICENSE) · [第三方许可](docs/THIRD_PARTY_NOTICES.md) · [地图与服务来源](docs/PROVIDERS.md) · [深度模型许可](public/models/NOTICE.txt)
