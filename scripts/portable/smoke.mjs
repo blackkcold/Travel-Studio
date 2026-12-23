@@ -36,7 +36,21 @@ try {
     await page.locator('#'+id).click();
     const bytes=readFileSync(await (await downloading).path());
     if(id==='png')assert.equal(bytes.toString('ascii',1,4),'PNG');
-    else assert.match(bytes.toString('ascii',0,160),/ply\nformat binary_little_endian 1.0\n.+\nelement vertex [1-9]/);
+    else {
+      const end=bytes.indexOf('end_header\n');
+      assert.ok(end>0);
+      const start=end+'end_header\n'.length;
+      const header=bytes.toString('ascii',0,start);
+      assert.match(header,/^ply\nformat binary_little_endian 1\.0\ncomment Travel Studio 3DGS\n/);
+      const info=header.match(/^comment TravelStudioCore 1 space (lite|normal|fine) (\d+) (\d+) (\d+)$/m);
+      assert.ok(info,'Missing spatial core information');
+      const count=Number(header.match(/^element vertex (\d+)$/m)?.[1]);
+      assert.ok(Number(info[2])>0&&Number(info[3])>0);
+      assert.equal(Number(info[2])+Number(info[3]),count);
+      assert.equal(Number(info[4]),count);
+      assert.match(header,/^element intrinsic 9$/m);
+      assert.equal(bytes.length,start+count*56+44+1);
+    }
     console.log(id,bytes.length,digest(bytes));
     return digest(bytes);
   };
