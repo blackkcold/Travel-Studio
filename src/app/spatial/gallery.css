@@ -198,3 +198,11 @@
 @media(max-width:1170px){.sg-back span{display:none}.sg .sg-all span{display:none}.sg .sg-all{margin:0;padding:0}}
 @media(max-width:390px){.sg-tools .sg-icon,.sg-tools .sg-all{min-width:34px}.sg .sg-job{padding:0 3px}}
 @media(max-height:600px) and (orientation:landscape) and (max-width:855px){.sg-switch{top:57px;left:50%}.sg .sg-add{top:57px}}
+
+.sg-record,.sg-calibration{font-size:12px;line-height:1.7;color:var(--muted);border-block-start:1px solid var(--line);padding-top:12px}
+.sg-record>button{color:var(--accent);padding:7px 0;font-size:13px}
+.sg-record summary,.sg-calibration summary{cursor:pointer;padding:9px 0}
+.sg-record li{margin-bottom:8px;overflow-wrap:anywhere}
+.sg-actions.sg-inspect{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.sg-actions.sg-inspect button{padding:5px 0;min-height:38px;font-variant-numeric:tabular-nums}
+.sg-calibration input{width:84px;min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--inset);color:inherit;padding:4px 9px}

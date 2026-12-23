@@ -10,7 +10,7 @@
 
 ![Three views of the same barn diorama at 35, 90 and 135 degrees](public/scenes/miniature.webp)
 
-Open **空间相册 → 背面与多帧**. The default side infill reduces gaps at depth edges. Choose **微缩舞台** for a framed relief with wooden sides and a decorative landscape on the reverse.
+Open **空间相册 → 背面与多帧**. In version 1.5.0, 单图重建 estimates depth globally and refines selected regions. Check the approximate backs at seven angles, isolate original samples, adjust the 35 mm equivalent focal length and export inference diagnostics. Fine reconstruction is experimental and can regress. The full package includes CPU and WebGPU graphs. [Native hosts](native/README.md) require separate builds and hardware verification. The four previous modes remain available. See [single-photo reconstruction](docs/SINGLE_PHOTO.md). Choose **微缩舞台** for a framed relief with wooden sides and a decorative landscape on the reverse.
 
 Try the 18-view synthetic lighthouse under **预览 3D 浮岛 → 全部场景 → 单图背面与多帧建模**. A [calibrated RGB-D capture](docs/MULTIVIEW.md) in .tsmv format supports local fusion, optional colour refinement and PLY export. The diorama is an artistic interpretation. Save your capture separately from the project.
 

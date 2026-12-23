@@ -67,7 +67,7 @@ export async function loadDepthModel(local: URL, signal: AbortSignal): Promise<A
   const sameOrigin = await fetch(local, { ...options, mode: 'same-origin' }).catch(() => undefined);
   const response = sameOrigin?.ok && !sameOrigin.headers.get('content-type')?.includes('text/html')
     ? sameOrigin
-    : await fetch(DEPTH_URL, options).catch(() => undefined);
+    : (signal.aborted||globalThis.navigator?.onLine===false)?undefined:await fetch(DEPTH_URL, options).catch(() => undefined);
   if (!response?.ok) throw new Error('无法获取深度模型，请检查网络或导入本地模型。');
   const buffer = await readWeights(response);
   await saveDepthModel(buffer);

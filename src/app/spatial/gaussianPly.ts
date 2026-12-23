@@ -43,7 +43,8 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Export the current samples, with no source image, location or EXIF data. */
 export function writeGaussianPly(cloud: GaussianCloud): Blob {
-  const { count, positions, colors, scales, rotations, camera } = cloud;
+  const { positions, colors, scales, rotations, camera } = cloud;
+  const count=cloud.environmentStart??cloud.count;
   checkCount(count);
   if (camera) checkCamera(camera);
   const header = [

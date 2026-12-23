@@ -111,10 +111,13 @@ export function Atlas({camera,onCamera,journey,library,onSelect,onController,sty
     return {...recipe,land:'#1e2e40',water:'#0a1420',park:'#253f44',building:'#43566a',
       road:'#506478',roadCase:'#253448',label:'#d3dce4',route:'#a46b29',relief:true};
   },[frameMode,night,styleId,paletteId,styleVersion,JSON.stringify(embeddedStyle)]);
-  const appliedStyle=useRef(style);
+  // Do not contact map providers while the user is only viewing local,
+  // unlocated images. Opening the map or adding a confirmed place opts in.
+  const needsMap=frameMode||exploring||!!points.length||library.visits.some(v=>!!v.placeId);
+  const appliedStyle=useRef(style), deferredMap=useRef(false);
   useEffect(()=>{
     const host=ref.current;
-    if(!host)return;
+    if(!host||!needsMap){deferredMap.current=!needsMap;setReady(false);setError('');setCards([]);return;}
     let handle:MapController|undefined, timer:number|undefined;
     setReady(false);setError('');setCards([]);
     try{
@@ -124,6 +127,9 @@ export function Atlas({camera,onCamera,journey,library,onSelect,onController,sty
       appliedStyle.current=style;
       controller.current=handle;
       callbacks.current.onController?.(handle);
+      // An import can finish before the deferred controller exists.
+      if(deferredMap.current&&!frameMode&&points.length)handle.fitCoordinates(points.map(p=>p.coordinate));
+      deferredMap.current=false;
       if(!frameMode)handle.onRender(()=>{
         if(timer!==undefined||!callbacks.current.library.photos.length)return;
         timer=window.setTimeout(()=>{
@@ -133,7 +139,7 @@ export function Atlas({camera,onCamera,journey,library,onSelect,onController,sty
       });
     }catch(e){setError(e instanceof Error?e.message:'地图初始化失败');}
     return()=>{clearTimeout(timer);handle?.dispose();controller.current=undefined;callbacks.current.onController?.(undefined);};
-  },[attempt,services,JSON.stringify(source),frameMode]);
+  },[attempt,services,JSON.stringify(source),frameMode,needsMap]);
   useEffect(()=>{controller.current?.setJourney(journey);},[journey]);
   useEffect(()=>{controller.current?.setPhotos(points);if(!points.length)setCards([]);},[points]);
   useEffect(()=>{if(controller.current&&appliedStyle.current!==style){controller.current.setStyle(style);appliedStyle.current=style;}},[style]);
@@ -141,9 +147,9 @@ export function Atlas({camera,onCamera,journey,library,onSelect,onController,sty
   const dimension=(three:boolean)=>{const next={...camera,pitch:three?55:0,terrain:three};controller.current?.setCamera(next,true);onCamera(next);};
   const empty=!frameMode&&!library.photos.length&&!library.visits.length;
   const cover=empty&&!exploring;
-  const unlocated=!frameMode&&!points.length&&error&&!library.visits.some(v=>v.placeId)
+  const unlocated=!frameMode&&!points.length&&(!needsMap||error)&&!library.visits.some(v=>v.placeId)
     ?library.photos.find(photo=>!photo.placeId):undefined;
-  const explore=()=>{if(empty)setExploring(true);};
+  const explore=()=>setExploring(true);
   return <div className={`atlas ${className} ${!frameMode&&night?'night-map':''} ${empty?'empty-atlas':''} ${cover?'cover-atlas':''}`}>
     <div ref={ref} className="map-engine" data-testid="real-map" onPointerDownCapture={explore} onWheelCapture={explore} onKeyDownCapture={explore}/>
     {cover&&<MountainCover/>}
@@ -161,7 +167,7 @@ export function Atlas({camera,onCamera,journey,library,onSelect,onController,sty
       <IconButton label="地图朝北" onClick={()=>{const c={...camera,bearing:0};onCamera(c);controller.current?.setCamera(c,true);}}><Compass size={18} style={{transform:`rotate(${-camera.bearing}deg)`}}/></IconButton>
       <IconButton label="适配所选地点" disabled={!journey?.resolvedVisits.some(v=>v.coordinate)} onClick={()=>controller.current?.fitCoordinates(journey?.resolvedVisits.flatMap(v=>v.coordinate?[v.coordinate]:[])??[])}><Navigation size={17}/></IconButton>
     </Surface></div>
-    {error?<div className="map-error" role="status" title={error}>
+    {!needsMap?null:error?<div className="map-error" role="status" title={error}>
       <span>地图未完整载入</span><button aria-label="重新加载" onClick={()=>setAttempt(n=>n+1)}><RefreshCw size={13}/>重试</button>
     </div>:!ready?<div className="map-loading" role="status">正在载入地图…</div>:
     <div className="map-caption">{camera.terrain?<><Mountain size={13}/> 地形 {camera.exaggeration.toFixed(1)}× · 建筑含估计高度</>:'点选地图添加到访'}{journey?.route.segments.length?' · 行程示意':''}</div>}

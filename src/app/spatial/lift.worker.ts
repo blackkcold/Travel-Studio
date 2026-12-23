@@ -1,3 +1,4 @@
+import {landscape} from './landscape';
 import {complete} from './complete';
 import {resample} from './lift';
 import {miniature} from './diorama';
@@ -9,7 +10,10 @@ import type { Scene } from './scenes';
 type Job={bitmap:ImageBitmap;field:DepthField;scene:Scene;options:SceneOptions};
 globalThis.addEventListener('message',async ({data:{bitmap,field,scene,options}}:MessageEvent<Job>)=>{
   try {
-    const ratio=Math.min(1,Math.sqrt(172800/(bitmap.width*bitmap.height)),1024/Math.max(bitmap.width,bitmap.height));
+    const solid=scene==='space'&&(!options.back||options.back==='solid');
+    const quality=field.stats?.quality??'normal';
+    const budget=options.preview?72000:!solid?172800:quality==='fine'?372000:quality==='lite'?116000:172800;
+    const ratio=Math.min(1,Math.sqrt(budget/(bitmap.width*bitmap.height)),1024/Math.max(bitmap.width,bitmap.height));
     const w=Math.max(1,Math.round(bitmap.width*ratio)),h=Math.max(1,Math.round(bitmap.height*ratio));
     const canvas=new OffscreenCanvas(w,h);
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -26,6 +30,7 @@ globalThis.addEventListener('message',async ({data:{bitmap,field,scene,options}}
         cropped[y*width+x]=depth[sy*width+sx];
       }
       depth.set(cropped);
+      if(field.camera)field.camera.focalRatio/=size;
     }
     const image=ctx.getImageData(0,0,w,h);
     if(!image.data.some((v,i)=>i%4===3&&v>0))throw new Error('取景范围内没有可见画面，请调整取景。');
@@ -40,8 +45,21 @@ globalThis.addEventListener('message',async ({data:{bitmap,field,scene,options}}
         sides.push(ctx.getImageData(0,0,w,h));
       }finally{side.close();}
     }
+    // Decode the detailed colour guide once. Reuse the very same pixels
+    // for adaptive source sampling and the renderer's high-resolution texture.
+    const readSurface=()=>{
+      const r=Math.min(1,(options.preview?900:solid&&quality==='fine'?3072:1600)/Math.max(bitmap.width,bitmap.height));
+      const width=canvas.width=Math.max(1,Math.round(bitmap.width*r));
+      const height=canvas.height=Math.max(1,Math.round(bitmap.height*r));
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(bitmap,left*bitmap.width,top*bitmap.height,size*bitmap.width,size*bitmap.height,0,0,width,height);
+      return ctx.getImageData(0,0,width,height);
+    };
+    const detail=solid&&!options.preview&&quality!=='lite'?readSurface():undefined;
     let cloud;
-    if(scene==='space'&&options.back==='stage'){
+    if(solid){
+      cloud=landscape(image,field,options.preview?'lite':quality,detail);
+    }else if(scene==='space'&&options.back==='stage'){
       cloud=miniature(image,resample(image,field),undefined);
     }else{
       cloud=buildScene(scene,image,field,options,sides);
@@ -53,14 +71,7 @@ globalThis.addEventListener('message',async ({data:{bitmap,field,scene,options}}
     const transfer=[cloud.positions.buffer,cloud.scales.buffer,cloud.rotations.buffer,cloud.colors.buffer];
     if(cloud.uv)transfer.push(cloud.uv.buffer);
     if(cloud.camera||cloud.uv){
-      // Preserve the import proxy for per-pixel reprojection. Limit the
-      // fallback when older projects only have the full-resolution original.
-      const r=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
-      const width=canvas.width=Math.max(1,Math.round(bitmap.width*r));
-      const height=canvas.height=Math.max(1,Math.round(bitmap.height*r));
-      ctx.imageSmoothingQuality='high';
-      ctx.drawImage(bitmap,0,0,width,height);
-      const rgba=ctx.getImageData(0,0,width,height).data;
+      const {width,height,data:rgba}=detail??readSurface();
       cloud.surface={width,height,rgba};
       transfer.push(rgba.buffer);
     }

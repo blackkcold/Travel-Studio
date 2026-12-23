@@ -40,7 +40,7 @@ export function resample({ width: w, height: h, data }: Pixels, { width: dw, hei
 /** Principal axes of the inverse projection Jacobian J=[(1,0,0)+ray*dx,
  * (0,1,0)+ray*dy]. The two nonzero eigenvalues of J Jᵀ are those of Jᵀ J.
  * This fits a tangent ellipse instead of stretching a patch across silhouettes. */
-function tangent(cloud: Cloud, c: number, x: number, y: number, dx: number, dy: number) {
+export function tangent(cloud: Cloud, c: number, x: number, y: number, dx: number, dy: number) {
   const ax = 1 + x * dx, ay = y * dx, bx = x * dy, by = 1 + y * dy;
   const a = ax * ax + ay * ay + dx * dx, b = ax * bx + ay * by + dx * dy, d = bx * bx + by * by + dy * dy;
   const disc = sqrt((a - d) ** 2 + 4 * b * b);

@@ -16,3 +16,6 @@ if [[ ! -f "$file" ]]; then
   install -m 644 "$temp" "$file"
 fi
 verify "$file"
+
+# Bundle a same-origin fp16 graph for WebGPU. Reuse a verified local copy when offline.
+node scripts/prepare-gpu-depth.mjs fp16
