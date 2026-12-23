@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaults } from '../src/core3d';
 import { SpatialQueue } from '../src/app/spatial/queue';
 import type { PhotoRecord } from '../src/domain';
 import type { AssetStore, DepthField } from '../src/storage';
@@ -31,7 +32,7 @@ function fixture() {
   const decode = vi.fn(async () => ({ close: vi.fn() }));
   vi.stubGlobal('createImageBitmap', decode);
 
-  type Job = { id?: number; modelFile?: Blob; field?: DepthField; scene?: string };
+  type Job = { canonical?: unknown; id?: number; modelFile?: Blob; field?: DepthField; scene?: string };
   const posts: { job: Job; worker: MockWorker; reply: (result: object) => void }[] = [];
   class MockWorker {
     onmessage: ((event: { data: object }) => void) | null = null;
@@ -142,6 +143,37 @@ describe('SpatialQueue', () => {
     await respond({ cloud: { count: 5 } });
     await expect(island).resolves.toEqual({ count: 5 });
     expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it('reuses only canonical geometry matching the framing and omits large surface textures',async()=>{
+    const {queue,posts,fields,respond}=fixture();
+    fields.set('a',field);
+    queue.sync([a]);
+    await flush();
+    const canonical={count:2,core:{quality:'normal'},surface:{width:2,height:1}};
+    await respond({cloud:canonical});
+    const signal=new AbortController().signal;
+    const first=queue.scene(a,'globe',signal);
+    await flush();
+    expect(posts.at(-1)!.job.canonical).toEqual({...canonical,surface:undefined});
+    expect(canonical.surface.width).toBe(2);
+    await respond(lifted);await first;
+    const tuned={...defaults,crop:.4,focusY:.7,focalMM:42};
+    const changed=queue.scene(a,'island',signal,tuned);
+    await flush();
+    expect(posts.at(-1)!.job.canonical).toBeUndefined();
+    const cached={count:3,core:{quality:'normal'}};
+    await respond({...lifted,cache:cached});await changed;
+    const reused=queue.scene(a,'fan',signal,{...tuned,intensity:1});
+    await flush();
+    expect(posts.at(-1)!.job.canonical).toEqual(cached);
+    await respond(lifted);await reused;
+    for(const options of [{...tuned,focalMM:43},{...tuned,focusX:-.3},{...tuned,crop:.2}]){
+      const miss=queue.scene(a,'theatre',signal,options);
+      await flush();
+      expect(posts.at(-1)!.job.canonical).toBeUndefined();
+      await respond(lifted);await miss;
+    }
   });
 
   it('keeps depth in memory when quota is exhausted and exposes the nonpersistent status', async () => {

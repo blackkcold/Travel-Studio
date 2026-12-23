@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { rolldown } from 'rolldown';
 
-const file = 'tmp/Travel-Studio-1.5-Portable.html';
+const file = 'tmp/Travel-Studio-1.6.0-Portable.html';
 const read = path => readFileSync(path, 'utf8');
 const model = readFileSync('public/models/depth-anything-v2-small-uint8.onnx');
 const wasm = readFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm');
@@ -25,6 +25,10 @@ async function bundle(input) {
   } finally { await build.close(); }
 }
 const assets = {
+  typefaces:['latin','latin-ext','vietnamese','cyrillic','chinese-simplified'].map(subset=>{
+    const file='node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-'+subset+'-400-normal.woff2';
+    return '@font-face{font-family:"Noto Sans SC";font-display:swap;src:url(data:font/woff2;base64,'+readFileSync(file).toString('base64')+') format("woff2")}';
+  }).join('\n'),
   notices: ['LICENSE','public/models/NOTICE.txt','public/models/LICENSE.txt','docs/THIRD_PARTY_NOTICES.md']
     .map(read).join('\n\n').replaceAll('&','&amp;').replaceAll('<','&lt;'),
   worker: await bundle('scripts/portable/predict.ts'),

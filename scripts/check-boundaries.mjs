@@ -7,12 +7,13 @@ import { API } from 'typescript/unstable/sync';
 const root = path.resolve('src');
 // Directory aliases are responsibilities, not separately deployable packages.
 const moduleOfDirectory = {
-  app: 'M01', ui: 'M01', domain: 'M02', journey: 'M03', geo: 'M04', map: 'M05',
+  core3d: 'M13', app: 'M01', ui: 'M01', domain: 'M02', journey: 'M03', geo: 'M04', map: 'M05',
   'design-packages': 'M06', photo: 'M07', composition: 'M08', export: 'M09',
   providers: 'M10', storage: 'M11', runtime: 'M12', plugins: 'M12',
 };
 const allowed = {
-  M01: new Set(['M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12']),
+  M13: new Set(),
+  M01: new Set(['M13', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12']),
   M02: new Set(), M03: new Set(['M02', 'M04']), M04: new Set(['M02']),
   M05: new Set(['M02', 'M04', 'M06', 'M10']), M06: new Set(['M02']),
   M07: new Set(['M02', 'M10', 'M11', 'M12']), M08: new Set(['M02', 'M06']),
@@ -44,6 +45,7 @@ for (const file of paths) {
   function inspect(specifier, node, typeOnly) {
     if (!owner) return; // src/main.tsx is the application entry and composition root.
     if (!specifier.startsWith('.')) {
+      if (owner === 'M13') fail(file, node, `3D core cannot depend on ${specifier}`);
       if (owner === 'M02' && !typeOnly) fail(file, node, `M02 must remain dependency-free; found ${specifier}`);
       if (owner !== 'M01' && /^(react|react-dom|zustand|lucide-react)(\/|$)/.test(specifier)) fail(file, node, 'UI framework imported into a non-UI module');
       if (owner !== 'M05' && /^(maplibre-gl|@maplibre\/)/.test(specifier) && !typeOnly) fail(file, node, 'Only M05 may own a MapLibre runtime');
@@ -64,7 +66,7 @@ for (const file of paths) {
   function visit(node) {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) inspect(node.moduleSpecifier.text, node, isTypeOnly(node));
     else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) inspect(node.arguments[0].text, node, false);
-    if (owner === 'M02' && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['fetch', 'XMLHttpRequest', 'WebSocket'].includes(node.expression.text)) fail(file, node, 'Domain core cannot perform network I/O');
+    if (['M02','M13'].includes(owner) && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['fetch', 'XMLHttpRequest', 'WebSocket'].includes(node.expression.text)) fail(file, node, 'Domain core cannot perform network I/O');
     node.forEachChild(visit);
   }
   visit(source);
@@ -83,4 +85,4 @@ for (const directory of Object.keys(moduleOfDirectory)) {
   try { await fs.access(path.join(root, directory, 'index.ts')); } catch { failures.push(`Missing public boundary: src/${directory}/index.ts`); }
 }
 if (failures.length) { process.stderr.write(`${failures.join('\n')}\n`); process.exitCode = 1; }
-else process.stdout.write(`Module boundaries passed: ${paths.length} source files, 12 modules, no runtime dependency cycles.\n`);
+else process.stdout.write(`Module boundaries passed: ${paths.length} source files, ${edges.size} modules, no runtime dependency cycles.\n`);

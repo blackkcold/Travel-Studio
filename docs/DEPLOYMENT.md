@@ -1,6 +1,6 @@
 # Run and maintain Travel Studio
 
-1.5.0 的完整构建运行 `bash scripts/prepare-depth.sh`，同步校验 uint8 和 FP16 模型。两份文件均可预放在 public/models 中离线复核。本地服务提供跨源隔离配置，托管网站无法保证多线程可用。地图和搜索仍需要网络。原生端需单独编译。
+1.6.0 的完整构建运行 `bash scripts/prepare-depth.sh`，同步校验 uint8 和 FP16 模型。两份文件均可预放在 public/models 中离线复核。本地服务提供跨源隔离配置，托管网站无法保证多线程可用。地图和搜索仍需要网络。原生端需单独编译。
 
 
 ## Local installation

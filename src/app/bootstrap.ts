@@ -1,6 +1,6 @@
 /** M01 composition root: the only place that wires concrete storage and service adapters. */
 import { DocumentStore, createEmptyProject, restoreWorkspace, type WorkspaceState } from '../domain';
-import { spatialCache, createBrowserStore, exportProjectPackage, importProjectPackage, persistImportedPackage, recoverLatestProject, ProjectRecoveryError } from '../storage';
+import { spatialCache, createMemoryStore, createBrowserStore, exportProjectPackage, importProjectPackage, persistImportedPackage, recoverLatestProject, ProjectRecoveryError } from '../storage';
 import { importPhoto, processPhoto } from '../photo';
 import { PhotonProvider, PROVIDER_POLICIES, requestAIImage, requestAILocation } from '../providers';
 import { createMapController, renderMapFrame } from '../map';
@@ -40,8 +40,19 @@ export async function bootstrap() {
   document.subscribe(rememberProject);
   const savedWorkspace=await storage.projects.loadWorkspace(project.id)??(startupRecovery?.sourceProjectId?await storage.projects.loadWorkspace(startupRecovery.sourceProjectId):undefined);
   const workspace = restoreWorkspace(project, savedWorkspace);
+  // Empty home has no persisted project ID yet. Keep presentation settings
+  // device-local even across a reload before the first file is imported.
+  const materialKey='travel-studio.interface-material';
+  try{
+    const saved=localStorage.getItem(materialKey);
+    if(saved==='light'||saved==='opaque'||saved==='standard')workspace.reducedEffects=saved;
+  }catch{/* use the project preference */}
   const useUI = create<UIState>((set,get)=>({workspace,saveState:'saved',savedRevision:project.revision,
-    setWorkspace(patch){const next={...get().workspace,...patch};set({workspace:next});void storage.projects.saveWorkspace(next).catch(()=>undefined);},
+    setWorkspace(patch){
+      if(patch.reducedEffects&&(!patch.projectId||patch.projectId===get().workspace.projectId)){
+        try{localStorage.setItem(materialKey,patch.reducedEffects);}catch{/* store in project only */}
+      }
+      const next={...get().workspace,...patch};set({workspace:next});void storage.projects.saveWorkspace(next).catch(()=>undefined);},
     setSaveState(saveState,savedRevision,error){set({saveState,...(savedRevision!==undefined?{savedRevision}:{}),saveError:error});},
   }));
   let timer:ReturnType<typeof setTimeout>;let queue=Promise.resolve();
@@ -61,3 +72,22 @@ export async function bootstrap() {
   return services;
 }
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;
+
+/** A sample gets its own in-memory document, files and queue. Only the disposable
+ * depth cache is shared. A demo never becomes a visit, undo entry or export. */
+export async function sampleServices(parent:AppServices, signal:AbortSignal):Promise<AppServices>{
+  const response=await fetch('./showcase/photo.webp',{signal});
+  if(!response.ok)throw Error('示例图片加载失败，请重试或导入自己的照片。');
+  const file=new File([await response.blob()],'雪山木屋 · 示例.webp',{type:'image/webp',lastModified:0});
+  const storage=createMemoryStore();
+  const {photo,assets}=await parent.importPhoto(file,storage.assets,signal);
+  signal.throwIfAborted();
+  const sample=createEmptyProject('雪山木屋 · 示例');
+  sample.assets=assets;
+  sample.library.photos.push(photo);
+  const document=new DocumentStore(sample);
+  const spatial=new SpatialQueue(storage.assets,spatialCache());
+  spatial.sync([photo]);
+  signal.addEventListener('abort',()=>{spatial.sync([]);storage.close();},{once:true});
+  return {...parent,storage,document,spatial};
+}

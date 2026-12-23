@@ -18,6 +18,6 @@
   --corner-radius: 24px;
   --corner-smoothing: .7;
   --duration: 180ms;
-  --font-ui: Inter, "Noto Sans SC", system-ui, sans-serif;
-  --font-title: Georgia, "Noto Serif SC", serif;
+  --font-ui: "Noto Sans SC", "Noto Sans", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Arabic", sans-serif;
+  --font-title: var(--font-ui);
 }

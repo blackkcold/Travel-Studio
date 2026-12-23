@@ -10,11 +10,11 @@ android {
         applicationId = "studio.travel.depth"
         minSdk = 31
         targetSdk = 36
-        versionCode = 10500
-        versionName = "1.5.0"
+        versionCode = 10600
+        versionName = "1.6.0"
         ndk { abiFilters.add("arm64-v8a") }
     }
-    buildTypes { getByName("debug") { applicationIdSuffix = ".preview15" } }
+    buildTypes { getByName("debug") { applicationIdSuffix = ".preview16" } }
     sourceSets["main"].assets.srcDir("../out/android")
     sourceSets["main"].java.srcDir(if (withLite) "src/lite/java" else "src/onnx/java")
     packaging { jniLibs { useLegacyPackaging = true } }

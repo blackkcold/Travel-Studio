@@ -42,6 +42,8 @@ const business = [
   ['ProjectDialog', 'src/app/Dialogs.tsx', '新建、打开及项目包'],
   ['SettingsDialog', 'src/app/Dialogs.tsx', '应用配置与扩展安装'],
   ['Diagnostics', 'src/app/Dialogs.tsx', '任务状态与诊断记录'],
+  ['StudioHome', 'src/app/StudioHome.tsx', '造型轮播、示例与单图重建入口'],
+  ['SpatialGallery', 'src/app/spatial/SpatialGallery.tsx', '空间建模、造型、检查与导出'],
 ];
 const ui = groups.flatMap(([prefix, group, file, entries]) => entries.map(([name, responsibility], index) => ({ id: `${prefix}${String(index + 1).padStart(2, '0')}`, group, file, name, responsibility })));
 ui.push(...business.map(([name, file, responsibility], index) => ({ id: `B${String(index + 1).padStart(2, '0')}`, group: '业务组件', file, name, responsibility })));
@@ -58,6 +60,7 @@ const modules = [
   ['M06', 'design-packages', '版本化风格与模板配方'], ['M07', 'photo', '本地照片解码与处理'],
   ['M08', 'composition', '排版提案与共享绘制'], ['M09', 'export', '冻结导出、资源屏障与编码'],
   ['M10', 'providers', '外部服务与政策'], ['M11', 'storage', '资源、恢复及项目包'], ['M12', 'runtime + plugins', '任务与声明式扩展生命周期'],
+  ['M13', 'core3d', '单图几何、遮挡补全、造型映射、渲染与 PLY'],
 ];
 const failures = [];
 const compiler = new API({ cwd: process.cwd() });
@@ -87,7 +90,7 @@ function meaningfulJSX(node) {
   if (node) visit(node); return found;
 }
 try {
-  if (ui.length !== 44 || ui.filter(item => item.id.startsWith('P')).length !== 12 || ui.filter(item => item.id.startsWith('C')).length !== 10 || ui.filter(item => item.id.startsWith('B')).length !== 22) failures.push('UI responsibility counts must remain P12 + C10 + B22 = 44.');
+  if (ui.length !== 46 || ui.filter(item => item.id.startsWith('P')).length !== 12 || ui.filter(item => item.id.startsWith('C')).length !== 10 || ui.filter(item => item.id.startsWith('B')).length !== 24) failures.push('UI responsibility counts must remain P12 + C10 + B24 = 46.');
   if (new Set(ui.map(item => item.id)).size !== ui.length || new Set(ui.map(item => `${item.file}:${item.name}`)).size !== ui.length) failures.push('Inventory IDs or implementation exports are duplicated.');
   for (const item of ui) {
     const implementation = declaration(item.file, item.name);
@@ -111,7 +114,7 @@ try {
 const rows = entries => entries.map(values => `| ${values.join(' | ')} |`).join('\n');
 const document = `# 组件与场景责任清单
 
-本文件由 \`node scripts/check-inventory.mjs --write\` 根据实际导出实现生成，并由默认检查校验。ID 对应方案责任；文件数、辅助函数数和屏幕实例数不是组件数量。当前为 **44 个 UI 责任（P12 + C10 + B22）、10 个场景节点、12 个模块**。
+本文件由 \`node scripts/check-inventory.mjs --write\` 根据实际导出实现生成，并由默认检查校验。ID 对应方案责任；文件数、辅助函数数和屏幕实例数不是组件数量。当前为 **46 个 UI 责任（P12 + C10 + B24）、10 个场景节点、13 个模块**。
 
 检查器读取 TypeScript AST：每个 UI ID 必须映射到唯一、真实导出的非空渲染实现；SceneNode.kind 必须引用准确的十项联合类型，并有实际绘制/可见性函数。它不以一个名称注册或空转发包装器替代实现。\`Modal\`、\`AIConsentDialog\` 等辅助组件不重复计数。
 
@@ -143,4 +146,4 @@ else if (!failures.length) {
   if (current !== document) failures.push('docs/COMPONENTS.md is missing or stale; run node scripts/check-inventory.mjs --write.');
 }
 if (failures.length) { process.stderr.write(`${failures.join('\n')}\n`); process.exitCode = 1; }
-else process.stdout.write('Responsibility inventory passed: 44 concrete UI exports, 10 scene kinds, 12 module mappings.\n');
+else process.stdout.write('Responsibility inventory passed: 46 concrete UI exports, 10 scene kinds, 13 module mappings.\n');

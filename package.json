@@ -1,6 +1,6 @@
 {
   "name": "travel-studio",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Local-first travel maps and art keepsakes",
   "scripts": {
     "test": "vitest run",
@@ -13,7 +13,8 @@
     "test:providers": "node scripts/provider-smoke.mjs",
     "test:stress": "python3 scripts/generate-fixtures.py --stress && TRAVEL_STRESS=1 playwright test tests/photo.e2e.spec.ts",
     "licenses": "node scripts/collect-notices.mjs",
-    "package": "node scripts/package-release.mjs"
+    "package": "node scripts/package-release.mjs",
+    "test:studio": "node scripts/verify-studio-flows.mjs"
   },
   "repository": {
     "type": "git",
@@ -32,7 +33,6 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "@fontsource/inter": "5.3.0",
     "@fontsource/noto-sans-sc": "5.3.1",
     "@fontsource/noto-serif-sc": "5.3.1",
     "exifr": "7.1.3",

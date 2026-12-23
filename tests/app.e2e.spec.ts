@@ -259,6 +259,7 @@ test('390 × 844 touch UI: reachable import, unknown facts, editing, undo, prefe
   const page = await context.newPage(), network = observeNetwork(page);
   try {
     await page.goto(APP_URL);
+    await page.getByRole('button',{name:'旅行地图',exact:true}).tap();
     await expect(page.getByRole('button', { name: '从照片开始', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('mobile-welcome-390x844.png'), fullPage: true });
     // The same visible entry is used on touch; it must receive the pointer through every overlay.
@@ -302,6 +303,7 @@ test('real UI search without keys: Japanese address → candidate → 2D/3D → 
   test.setTimeout(420_000);
   const network = observeNetwork(page);
   await page.goto(APP_URL);
+  await page.getByRole('button',{name:'旅行地图',exact:true}).click();
   await page.locator('.welcome-card').getByRole('button', { name: '添加地点', exact: true }).click();
   const place = page.getByRole('dialog', { name: '添加一站', exact: true });
   await place.getByLabel('搜索地点', { exact: true }).fill('日本京都清水寺');

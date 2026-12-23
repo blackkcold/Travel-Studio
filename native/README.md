@@ -1,4 +1,4 @@
-# Travel Studio 1.5 · 端侧推理
+# Travel Studio 1.6.0 · 端侧推理
 
 网页可独立运行。宿主通过同源消息接收少量 RGB 像素，返回相对逆深度。打开浏览器页面不会直接调用 Core ML、Windows ML 或 LiteRT。手机、电脑实测仍须由测试者在目标设备完成。
 
@@ -49,14 +49,14 @@ node native/prepare.mjs apple <导出目录>/depth.mlpackage <已审核的目录
 
 ### Android
 
-默认包复用网页目录中经过 SHA-256 核验的 DA2 Small 动态图，不需要转换 LiteRT。1.5 测试包另含 LiteRT 模型和 Google 分派库。用 Android Studio 打开 `native/android`，或在根目录使用 JDK 17、Android SDK 36、Gradle 8.13 运行以下命令。
+默认包复用网页目录中经过 SHA-256 核验的 DA2 Small 动态图，不需要转换 LiteRT。1.6 预览包沿用 1.5 的 LiteRT 模型和 Google 分派库。用 Android Studio 打开 `native/android`，或在根目录使用 JDK 17、Android SDK 36、Gradle 8.13 运行以下命令。
 
 ```sh
 node native/prepare.mjs android
 gradle -p native/android assembleDebug
 ```
 
-调试包使用独立标识 `studio.travel.depth.preview15`，可以与 1.3 并存，数据目录相互独立。最低 Android 12，限 arm64-v8a。使用最新 Android System WebView。工程直接读取 `native/out/android`。文件选择器通过系统文档选择框返回 content URI。该调试壳无网络权限，在线地图不可用。
+1.6.0 调试包使用独立标识 `studio.travel.depth.preview16`，版本代码为 10600。它与 1.3 和 1.5 预览包分开安装，数据目录相互独立。需要迁移旧项目时，请先从旧版导出项目包，再用预览版打开。私测包使用单独的开发签名。最低 Android 12，限 arm64-v8a。使用最新 Android System WebView。工程直接读取 `native/out/android`。文件选择器通过系统文档选择框返回 content URI。该调试壳无网络权限，在线地图不可用。
 
 当前网页通过本地 Blob 和临时下载链接导出。Android 宿主在本地顶层文档中拦截该调用，使用 [ACTION_CREATE_DOCUMENT](https://developer.android.com/training/data-storage/shared/documents-files#create-file) 打开系统保存框，不额外申请存储权限。支持 PNG、JPG、WebP、PLY、MP4、WebM、JSON、.travelstudio、ZIP。视频是否能生成仍取决于 WebView 编码能力。需要 WebView 实现 WEB_MESSAGE_LISTENER 和 DOCUMENT_START_SCRIPT。仅允许用户选定的 content URI 作为输出，不处理远程 URL、任意文件路径或通用浏览器下载。
 
@@ -68,7 +68,7 @@ gradle -p native/android assembleDebug
 
 按 LiteRT 的 [NPU 指南](https://developers.google.com/edge/litert/next/npu) 和 [Google 官方示例](https://github.com/google-ai-edge/litert-samples/tree/main/samples/litert/image_segmentation/kotlin_npu/android/litert_npu_runtime_libraries) 选择匹配版本。工程声明了 LiteRT 2.3.0 的两种分派 AAR。另需依照厂商许可下载目标芯片对应的运行库，在构建前放入 `native/android/src/main/jniLibs/arm64-v8a/`。例如 [NeuroPilot](https://developers.google.com/edge/litert/next/mediatek) 使用正确的 V8 或 V9 adapter，[QNN](https://developers.google.com/edge/litert/next/qualcomm) 使用 QnnSystem、QnnHtp、对应 DSP Stub 与 Skel。不要在不兼容的机型上混装。分派库本身无法替代厂商运行库。本次测试 APK 不含厂商专有适配器。仅安装此包无法使用上述厂商直连路径。NPU 选项会尝试 NNAPI，允许失败后转网页模型。Android 15+ 仅在明确请求 NPU 时尝试已弃用的 NNAPI。可在系统追踪中检查 `TravelDepth/<模式>/<形状>` 区段，并结合芯片工具分析真实节点分派。
 
-本次 LiteRT 浮点模型摘要为 `ab10a29028d3dfd2447bbc6e6dc5d9f28c7cf10a90e8ce18f8942f8a384b7355`。本地 Python LiteRT XNNPACK 在种子 13 的同一浮点输入上，对比导出时的参考输出，平均绝对差 3.43 × 10⁻⁶，最大绝对差 9.06 × 10⁻⁶。该值只验证转换的一例数值一致性，不能衡量三维还原精度或手机加速效果。
+沿用 1.5 的 LiteRT 浮点模型。模型摘要为 `ab10a29028d3dfd2447bbc6e6dc5d9f28c7cf10a90e8ce18f8942f8a384b7355`。1.5 的本地 Python LiteRT XNNPACK 对照测试在种子 13 的同一浮点输入上，对比导出时的参考输出，平均绝对差 3.43 × 10⁻⁶，最大绝对差 9.06 × 10⁻⁶。该值只验证转换的一例数值一致性，不能衡量三维还原精度或手机加速效果。
 
 ### Apple 平台
 
