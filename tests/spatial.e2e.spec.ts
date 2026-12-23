@@ -32,6 +32,7 @@ async function exportModel(page: Page) {
 test('preview two islands, change the rendered style and export real Gaussian geometry', async ({ page }) => {
   const network = observeNetwork(page);
   await page.goto('./');
+  await button(page,'旅行地图').click();
   await button(page, '预览 3D 浮岛').click();
   const root = gallery(page);
   await expect(root.getByRole('heading', { name: '风过金丘' })).toBeVisible();
@@ -70,6 +71,7 @@ test('preview two islands, change the rendered style and export real Gaussian ge
 
 test('mouse drags orbit the island through a full turn, reverse, release and reset', async ({ page }) => {
   await page.goto('./');
+  await button(page,'旅行地图').click();
   await button(page, '预览 3D 浮岛').click();
   const root = gallery(page), canvas = root.locator('canvas.sg-view');
   await expect(canvas).toBeVisible();
@@ -271,6 +273,7 @@ test('ten selectable photo scenes start still, reuse depth and stop motion when 
 
 test('reconstruct a local calibrated orbit offline, export splats and return to the gallery',async({page})=>{
   await page.goto('./');
+  await button(page,'旅行地图').click();
   await button(page,'预览 3D 浮岛').click();
   const root=gallery(page);
   await button(root,'立体建模').click();
@@ -282,4 +285,36 @@ test('reconstruct a local calibrated orbit offline, export splats and return to 
   expect(cloud.sourceCount).toBeLessThanOrEqual(180000);
   await button(root,'返回单图').click();
   await expect(root.getByRole('heading',{name:'风过金丘'})).toBeVisible();
+});
+
+test('studio entry keeps the chosen style, local type and preferences before the first visit',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const network=observeNetwork(page);
+  await page.goto('./');
+  const home=page.locator('.studio-home');
+  await expect(button(home,'导入照片')).toBeInViewport();
+  await expect(button(home,'体验示例')).toBeInViewport();
+  await expect(button(home,'播放轮播')).toBeVisible();
+  await expect(home.locator('[data-style]')).toHaveCount(12);
+  await expect(home.getByRole('heading',{level:1})).toHaveCSS('font-family',/^"Noto Sans SC"/);
+  await button(home,'设置').click();
+  const settings=page.getByRole('dialog',{name:'偏好与扩展'});
+  await settings.getByLabel('界面材质',{exact:true}).selectOption('opaque');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(page.locator('main.workspace')).toHaveClass(/effects-opaque/);
+  await button(home,'手作').click();
+  await button(home,'预览金箔折扇').click();
+  await expect(home.locator('img[fetchpriority=high]')).toHaveAttribute('src',/showcase\/fan\.webp$/);
+  const picker=page.waitForEvent('filechooser');
+  await button(home,'导入照片').click();
+  await (await picker).setFiles(UNKNOWN_PHOTO);
+  const view=gallery(page);
+  await expect(view.locator('.sg-caption')).toContainText('金箔折扇',{timeout:30000});
+  await expect(button(view,'回到拍摄地点')).toHaveCount(0);
+  await button(view,'返回工作台').click();
+  await expect(button(home,'空间相册')).toBeVisible();
+  await expect(page.locator('.welcome-card')).toHaveCount(0);
+  expect(network.writes).toEqual([]);
+  expect(network.errors).toEqual([]);
 });

@@ -154,7 +154,7 @@ export function solveLayout(art: ArtworkDocument): LayoutProposal {
   const footer = H - bottom + 5;
   nodes.push(
     make('text', 'title', 'title', tr(pad, pad, headerTextWidth, Math.max(titleH, titleSize * 1.3)), 30, { text: titleText, fontSize: titleSize, fontFamily: style.font, color: style.palette.ink, visible: enabled('title', v.title) }),
-    make('text', 'date', 'date', tr(pad, pad + titleH, headerTextWidth, 25), 31, { text: art.metadata.date, fontSize: customSlots ? 12 : 13, fontFamily: 'Inter, "Noto Sans SC", sans-serif', color: style.palette.ink, visible: enabled('date', v.date) && !!art.metadata.date }),
+    make('text', 'date', 'date', tr(pad, pad + titleH, headerTextWidth, 25), 31, { text: art.metadata.date, fontSize: customSlots ? 12 : 13, fontFamily: '"Noto Sans SC", "Noto Sans", sans-serif', color: style.palette.ink, visible: enabled('date', v.date) && !!art.metadata.date }),
     make('text', 'message', 'message', tr(pad, footer, availableWidth, Math.max(messageH, 30)), 32, { text: messageText, fontSize: 16, fontFamily: style.font, color: style.palette.ink, visible: enabled('message', v.message) && !!messageText }),
     make('text', 'coordinates', 'coordinates', tr(pad, footer + messageH, availableWidth, 18), 33, { fontSize: 11, color: style.palette.ink, visible: enabled('coordinates', v.coordinates) }),
     make('text', 'legend', 'legend', tr(pad, footer + messageH + coordinatesH, availableWidth, Math.max(legendH, 20)), 34, { text: legendText, fontSize: 12, color: style.palette.ink, visible: enabled('legend', v.legend) && !!legendText }),

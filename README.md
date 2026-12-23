@@ -6,9 +6,19 @@
 
 [直接体验](https://blackkcold.github.io/Travel-Studio/) · [下载桌面运行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [English](README.en.md)
 
-## 1.5.0 · 一张照片生成可环绕的立体场景
+## 开发版 · 3D 创作首页
 
-导入一张照片，打开「空间相册」。先看预览，再检查局部精修、前后遮挡和推断结构。可选轻量、标准或精细。电脑与手机按本机能力选择推理后端。参见[使用步骤和精度边界](docs/SINGLE_PHOTO.md)与[硬件加速](docs/GPU_ACCELERATION.md)。
+首页选择「导入照片」即可建模，不需要地点。先点一张造型预览再导入，照片会用选中的造型打开。也可以用「体验示例」试转雪山木屋，示例不会写入自己的旅行项目。主分支的网页和正式下载链接仍对应已发布版。
+
+| 示例原图 | 空间重建 | 浮岛 | 星环旅人 |
+| --- | --- | --- | --- |
+| ![生成的雪山木屋](public/showcase/photo.webp) | ![空间](public/showcase/space.webp) | ![浮岛](public/showcase/island.webp) | ![星环](public/showcase/orbit.webp) |
+
+「空间」、浮岛和十种艺术造型共用 [3D Core](docs/CORE3D.md) 的原片采样与结构补全。不同材质有各自的几何约束，背面为推断。可在「立体建模」修改画质、检查推理记录，或在首页「设置」关闭轮播。界面使用本地 Noto Sans SC 字体。参见 [20 个操作场景](docs/STUDIO_FLOWS.md)。
+
+## 一张照片生成可环绕的立体场景
+
+导入一张照片后自动打开空间相册。先看预览，再检查局部精修、前后遮挡和推断结构。可选轻量、标准或精细。电脑与手机按本机能力选择推理后端。参见[使用步骤和精度边界](docs/SINGLE_PHOTO.md)与[硬件加速](docs/GPU_ACCELERATION.md)。
 
 在「背面与多帧」中用 7 个固定角度检查轮廓，切换「仅原片采样」核对自动补全，也可手动校正等效焦距。标准档仍为常规选择，精细档属于实验功能。导出本次推理记录可核对实际运行库、回退与耗时。网页和桌面包使用浏览器，原生加速需[单独构建宿主](native/README.md)。
 
@@ -18,7 +28,7 @@
 
 打开「空间相册 → 背面与多帧」。默认选择「单图重建」。旧版的「侧面补全」仍可选。选择「微缩舞台」，可将照片做成浅浮雕，转过木质侧壁，背面是根据照片色彩和轮廓绘制的山景。
 
-想看完整环拍，从「预览 3D 浮岛 → 全部场景 → 单图背面与多帧建模」载入 **灯塔 · 18 帧**。也可导入[带相机位姿和深度的 .tsmv 采集包](docs/MULTIVIEW.md)，在本机融合、精修和导出。
+想看完整环拍，从「体验示例 → 立体建模 → 多帧」载入 **灯塔 · 18 帧**。也可导入[带相机位姿和深度的 .tsmv 采集包](docs/MULTIVIEW.md)，在本机融合、精修和导出。
 
 ## 用同一张照片试十种造型
 
@@ -30,10 +40,10 @@
 | :---: | :---: | :---: | :---: | :---: |
 | ![弧光底片](public/scenes/filmstrip.webp) | ![玫瑰花窗](public/scenes/cathedral.webp) | ![积木山谷](public/scenes/voxel.webp) | ![极光长夜](public/scenes/silk.webp) | ![星环旅人](public/scenes/orbit.webp) |
 
-[样片来源与渲染说明](docs/DEPTH_MODEL.md#样片) · 上图由 Travel Studio 在同一视角下渲染。
+[样片来源与渲染说明](docs/DEPTH_MODEL.md#样片) · 以上十张为早期谷仓样片。当前版本的造型预览使用雪山木屋。
 
-1. 点击「从照片开始」导入照片。每张照片在本机自动建立独立的三维高斯场景。
-2. 打开「空间相册」，选择「空间」「浮岛」或「探索造型」。点「调整」改变取景、风雪、光幕或星环角度。画面默认静止。按住鼠标左键或单指拖动，近景跟着手走。左右可连续旋转 360°，上下可看顶面和底面。松手即停，双击复位。
+1. 在首页点击「导入照片」。每张照片在本机自动建立独立的三维高斯场景。
+2. 在「空间相册」选择「空间」「浮岛」或「选择造型」。点「调整」改变取景、风雪、光幕或星环角度。画面默认静止。按住鼠标左键或单指拖动，近景跟着手走。左右可连续旋转 360°，上下可看顶面和底面。松手即停，双击复位。
 3. 导出 PNG、6 秒运镜视频或高斯 PLY。单张照片适合小角度观察，遮挡的背面可能不完整。PLY 不包含高清照片纹理和屏幕滤镜。
 
 ## 旅行与创作
@@ -71,6 +81,8 @@ export TRAVEL_DEPTH_MODEL=public/models/depth-anything-v2-small-uint8.onnx
 npm test
 npx playwright install chromium
 npm run test:e2e
+npm run build
+npm run test:studio
 ```
 
 [空间建模](docs/DEPTH_MODEL.md) · [几何与补全](docs/geometry15.md) · [30 组精度对照](docs/compute15.md) · [架构](docs/ARCHITECTURE.md) · [项目格式](docs/FORMAT.md) · [扩展](examples/extensions) · [验收范围](docs/ACCEPTANCE.md) · [更新记录](CHANGELOG.md)

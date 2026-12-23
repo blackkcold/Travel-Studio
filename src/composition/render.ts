@@ -84,7 +84,7 @@ function drawTexture(ctx: CanvasRenderingContext2D, art: ArtworkDocument) {
 function annotationLayout(ctx:CanvasRenderingContext2D,art:ArtworkDocument,resources:CompositionResources) {
   const map=art.nodes.find(node=>node.kind==='map'&&isNodeVisible(node,art));
   if(!map)return undefined;
-  ctx.save();ctx.font='12px Inter, "Noto Sans SC", sans-serif';
+  ctx.save();ctx.font='12px "Noto Sans SC", "Noto Sans", sans-serif';
   const result=solveAnnotationLayout({mapFrame:map.transform,viewport:resources.mapViewport,anchors:resources.annotations??[],photoNodes:art.nodes.filter(node=>node.kind==='photo'&&isNodeVisible(node,art)),obstacles:art.nodes.filter(node=>['text','attribution'].includes(node.kind)&&isNodeVisible(node,art)).map(node=>({id:node.id,transform:node.transform})),showNumbers:art.visibility.numbers,showNames:art.visibility.names,measureText:text=>ctx.measureText(text).width});
   ctx.restore();return result;
 }
@@ -93,8 +93,8 @@ function drawAnnotations(ctx: CanvasRenderingContext2D, art: ArtworkDocument, re
   ctx.save();ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
   ctx.strokeStyle=palette.accent+'99';ctx.lineWidth=.9;
   for(const leader of layout.leaders){ctx.beginPath();for(const[a,b]of leader.segments){ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);}ctx.stroke();}
-  for(const badge of layout.badges){const{x,y}=badge.center;ctx.fillStyle=palette.accent;ctx.strokeStyle=palette.paper;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='600 12px Inter, "Noto Sans SC", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(badge.text,x,y+.5);}
-  for(const name of layout.names){const{x,y,width:w,height:h}=name.bounds;ctx.fillStyle=palette.paper+'ed';ctx.beginPath();ctx.roundRect(x,y,w,h,4);ctx.fill();ctx.font='12px Inter, "Noto Sans SC", sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=palette.ink;ctx.fillText(name.text,x+6,y+h/2,w-12);}
+  for(const badge of layout.badges){const{x,y}=badge.center;ctx.fillStyle=palette.accent;ctx.strokeStyle=palette.paper;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.font='600 12px "Noto Sans SC", "Noto Sans", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(badge.text,x,y+.5);}
+  for(const name of layout.names){const{x,y,width:w,height:h}=name.bounds;ctx.fillStyle=palette.paper+'ed';ctx.beginPath();ctx.roundRect(x,y,w,h,4);ctx.fill();ctx.font='12px "Noto Sans SC", "Noto Sans", sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=palette.ink;ctx.fillText(name.text,x+6,y+h/2,w-12);}
   ctx.restore();
 }
 export function isNodeVisible(node: SceneNode, art: ArtworkDocument, seen = new Set<string>()): boolean {
@@ -119,27 +119,27 @@ export function drawNode(ctx: CanvasRenderingContext2D, node: SceneNode, art: Ar
   if(node.kind==='map') {
     ctx.save();ctx.beginPath();ctx.roundRect(0,0,w,h,3);ctx.clip();
     if(resources.map)ctx.drawImage(resources.map,0,0,w,h);
-    else {ctx.fillStyle=p.land;ctx.fillRect(0,0,w,h);ctx.fillStyle=p.ink;ctx.font='14px Inter, "Noto Sans SC", sans-serif';ctx.fillText('地图资源准备中',18,30);}
+    else {ctx.fillStyle=p.land;ctx.fillRect(0,0,w,h);ctx.fillStyle=p.ink;ctx.font='14px "Noto Sans SC", "Noto Sans", sans-serif';ctx.fillText('地图资源准备中',18,30);}
     ctx.restore();
   } else if(node.kind==='annotation') drawAnnotations(ctx,art,resources,w,h);
   else if(node.kind==='photo') {
     const img=resources.photos.get(node.id)??resources.photos.get(node.assetId??'');
     const frame=Math.max(5,Math.min(w,h)*.035);ctx.fillStyle='#fffdf5';ctx.shadowColor='#25271c30';ctx.shadowBlur=7;ctx.shadowOffsetY=3;ctx.fillRect(-frame,-frame,w+2*frame,h+2*frame+frame*.5);ctx.shadowColor='transparent';
-    if(img)drawCover(ctx,img,w,h,node); else {ctx.fillStyle='#e1ded4';ctx.fillRect(0,0,w,h);ctx.fillStyle='#6e7168';ctx.font='13px sans-serif';ctx.fillText('照片准备中',8,24);}
+    if(img)drawCover(ctx,img,w,h,node); else {ctx.fillStyle='#e1ded4';ctx.fillRect(0,0,w,h);ctx.fillStyle='#6e7168';ctx.font='13px "Noto Sans SC", sans-serif';ctx.fillText('照片准备中',8,24);}
     const binding=resources.annotationLayout?.photoBindings.find(item=>item.nodeId===node.id);
-    if(art.visibility.map&&art.visibility.numbers&&binding?.visitId){ctx.fillStyle=p.paper+'ee';ctx.beginPath();ctx.roundRect(5,5,23,21,4);ctx.fill();ctx.fillStyle=p.ink;ctx.font='600 11px Inter, "Noto Sans SC", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(binding.number===null?'?':String(binding.number),16.5,15.5);}
+    if(art.visibility.map&&art.visibility.numbers&&binding?.visitId){ctx.fillStyle=p.paper+'ee';ctx.beginPath();ctx.roundRect(5,5,23,21,4);ctx.fill();ctx.fillStyle=p.ink;ctx.font='600 11px "Noto Sans SC", "Noto Sans", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(binding.number===null?'?':String(binding.number),16.5,15.5);}
   } else if(node.kind==='text') {
     let text=node.role==='date'?dateLabel(node.text??''):node.role==='coordinates'?coordinateLabel(art.journey.resolvedVisits.find(v=>v.coordinate)?.coordinate):node.text??'';
     ctx.fillStyle=node.color??p.ink;const fs=node.fontSize??16;ctx.font=`${node.role==='title'?500:400} ${fs}px ${node.fontFamily??style.font}`;ctx.textBaseline='top';ctx.textAlign='left';
     const lines=wrapText(ctx,text,w); lines.forEach((line,i)=>ctx.fillText(line,0,i*fs*1.28));
   } else if(node.kind==='attribution') {
     const text=(art.visibility.map?resources.attributions:[]).join(' · ');
-    if(text){ctx.fillStyle=p.ink;ctx.font=`${node.fontSize??9}px Inter, "Noto Sans SC", sans-serif`;ctx.textBaseline='top';const lines=wrapText(ctx,text,w);lines.forEach((line,i)=>ctx.fillText(line,0,i*11));}
+    if(text){ctx.fillStyle=p.ink;ctx.font=`${node.fontSize??9}px "Noto Sans SC", "Noto Sans", sans-serif`;ctx.textBaseline='top';const lines=wrapText(ctx,text,w);lines.forEach((line,i)=>ctx.fillText(line,0,i*11));}
   } else if(node.kind==='decoration') {
     ctx.strokeStyle=p.accent;ctx.fillStyle=p.accent;
     if(node.role==='border'){ctx.lineWidth=.8;ctx.globalAlpha=.5;ctx.strokeRect(0,0,w,h);if(art.styleId==='parchment') {ctx.strokeRect(4,4,w-8,h-8);}}
     else if(node.role==='stamp'){ctx.save();ctx.rotate(-.12);ctx.lineWidth=1.4;ctx.globalAlpha=.75;ctx.strokeRect(0,0,w,h);ctx.strokeRect(3,3,w-6,h-6);ctx.font=`${w*.25}px ${style.font}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('旅途',w/2,h*.35);ctx.fillText('留念',w/2,h*.66);ctx.restore();}
-    else if(node.role==='compass') {ctx.translate(w/2,h/2);ctx.rotate(-art.canonicalCamera.bearing*Math.PI/180);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,-h*.38);ctx.lineTo(w*.15,h*.22);ctx.lineTo(0,h*.1);ctx.lineTo(-w*.15,h*.22);ctx.closePath();ctx.stroke();ctx.font='9px Inter, "Noto Sans SC", sans-serif';ctx.textAlign='center';ctx.fillText('N',0,-h*.48);}
+    else if(node.role==='compass') {ctx.translate(w/2,h/2);ctx.rotate(-art.canonicalCamera.bearing*Math.PI/180);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,-h*.38);ctx.lineTo(w*.15,h*.22);ctx.lineTo(0,h*.1);ctx.lineTo(-w*.15,h*.22);ctx.closePath();ctx.stroke();ctx.font='9px "Noto Sans SC", "Noto Sans", sans-serif';ctx.textAlign='center';ctx.fillText('N',0,-h*.48);}
     else if(node.role==='string'&&intent==='presentation'&&resolveTemplate(art).shape==='ticket'&&art.visibility.holes){ctx.strokeStyle='#996950';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w/2,18);ctx.bezierCurveTo(-20,-15,50,-22,w/2,5);ctx.bezierCurveTo(0,-10,16,-18,w/2,18);ctx.stroke();}
   }
   ctx.restore();

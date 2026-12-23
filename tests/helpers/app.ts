@@ -33,7 +33,8 @@ export async function expectCounts(page: Page, visits: number, places: number, p
 
 export async function importFromWelcome(page: Page, files = GPS_PHOTOS) {
   await page.goto(APP_URL);
-  await expect(page.getByRole('heading', { name: /去过的地方/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /重建.*3D/ })).toBeVisible();
+  await page.getByRole('button', { name:'旅行地图', exact:true }).click();
   const chooser = page.waitForEvent('filechooser');
   // Exercise the visible entry point. Direct input assignment here would conceal an overlay bug.
   await page.getByRole('button', { name: '从照片开始', exact: true }).click();
@@ -135,7 +136,7 @@ export async function downloadProject(page: Page, testInfo: TestInfo, name: stri
 
 export async function openProject(page: Page, file: DownloadedProject) {
   await page.goto(APP_URL);
-  await expect(page.getByRole('heading', { name: /去过的地方/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /重建.*3D/ })).toBeVisible();
   await page.getByRole('button', { name: '项目与作品', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '旅行项目', exact: true });
   await dialog.locator('input[type=file][accept=".travelstudio"]').setInputFiles({ name: 'restored.travelstudio', mimeType: 'application/zip', buffer: file.bytes });

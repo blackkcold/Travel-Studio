@@ -151,8 +151,19 @@ export function PhotoPrint({onClose,onImport}:{onClose:()=>void;onImport:()=>voi
   },[mapKey,photo,tone,zoom,lonN,latN,g.w,g.h,retry]);
   const activeMatte=photo&&matte?.id===photo.id?matte.value:undefined;
   const frame=map?.key===mapKey?map.frame:undefined;
-  const canExport=!!frame&&!!photo&&!recording&&(options.mode!=='foreground'||!!activeMatte);
+  const printable=!!frame&&!!photo&&!recording&&(options.mode!=='foreground'||!!activeMatte);
   const withMetadata:PrintOptions={...options,center:hasLocation?[lonN,latN] as Coordinate:undefined,attribution:frame?.receipt.printAttribution??[]};
+  const printText=[options.title,options.subtitle,options.date,options.weather,...withMetadata.attribution??[],'Travel Studio 0123456789'].join(' ');
+  const [fontsReady,setFontsReady]=useState('');
+  useEffect(()=>{
+    if(!photo||!document.fonts)return;
+    let current=true;
+    void Promise.all([500,700].map(w=>document.fonts.load(w+' 14px "Noto Sans SC"',printText)))
+      .then(()=>{if(current)setFontsReady(printText);})
+      .catch(()=>{if(current)setError('相纸字体未能加载，请重新打开相纸。');});
+    return ()=>{current=false;};
+  },[photo,printText]);
+  const canExport=printable&&(!document.fonts||fontsReady===printText);
   const draw=(destination:HTMLCanvasElement,scale:number,withPaper=paper)=>{
     if(!photo)return;
     destination.width=Math.round((withPaper?g.width:g.w)*scale);

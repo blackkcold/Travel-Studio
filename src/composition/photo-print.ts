@@ -65,7 +65,8 @@ export function scaleBar(latitude: number, zoom: number, target = 155) {
 function fill(ctx:CanvasRenderingContext2D,color:string,x:number,y:number,w:number,h:number) {
   ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
 }
-function caption(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,size:number,max:number,font='system-ui',weight='500') {
+const printFamily='"Noto Sans SC", "Noto Sans", sans-serif';
+function caption(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,size:number,max:number,font=printFamily,weight='500') {
   if(!value)return;
   ctx.font=`${weight} ${size}px ${font}`;
   const maxChars=Array.from(value); let text=value;
@@ -117,7 +118,7 @@ export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSourc
     ctx.restore();layer.width=layer.height=1;
   }
   let shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#070c14a3');shade.addColorStop(.23,'#070c1400');shade.addColorStop(.74,'#070c1400');shade.addColorStop(1,'#070c148c');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
-  ctx.fillStyle='#fff';caption(ctx,options.title||'Travel Print',33,83,61,w-68,'system-ui','italic 900');caption(ctx,options.subtitle,35,114,21,w-70,'system-ui','650');
+  ctx.fillStyle='#fff';caption(ctx,options.title||'Travel Print',33,83,61,w-68,printFamily,'italic 700');caption(ctx,options.subtitle,35,114,21,w-70,printFamily,'700');
   if(map&&options.center){
     const cx=w/2,cy=h/2;
     if(options.pin){
@@ -132,13 +133,13 @@ export function paintPhotoPrint(output:HTMLCanvasElement, photo:CanvasImageSourc
   }
   ctx.restore();
   fill(ctx,'#161918',0,h,w,footer);
-  ctx.fillStyle='#f8f4e8';caption(ctx,options.title||'Travel Print',22,h+24,20,w*.5,'Georgia, serif','700');
+  ctx.fillStyle='#f8f4e8';caption(ctx,options.title||'Travel Print',22,h+24,20,w*.5,printFamily,'700');
   const signed=(n:number,p:string,m:string)=>`${Math.abs(n).toFixed(4)}° ${n<0?m:p}`;
   const coordinates=options.center?`${signed(options.center[1],'N','S')}  ${signed(options.center[0],'E','W')}`:'';
-  ctx.fillStyle='#ddd9cb';caption(ctx,[coordinates,options.date,options.weather].filter(Boolean).join('  ·  '),22,h+46,13,w*.53,'monospace');
+  ctx.fillStyle='#ddd9cb';caption(ctx,[coordinates,options.date,options.weather].filter(Boolean).join('  ·  '),22,h+46,13,w*.53,printFamily);
   ctx.textAlign='right';ctx.fillStyle='#e1ddcf';
   const credits=options.attribution.join(' · '), max=w*.45;
-  ctx.font='500 11px system-ui';
+  ctx.font='500 11px '+printFamily;
   const lines:string[]=[];let current='';
   for(const word of credits.split(/\s+/)){
     if(current&&ctx.measureText(current+' '+word).width>max){lines.push(current);current=word;}else current=current?current+' '+word:word;
@@ -189,8 +190,8 @@ export function paintPrintFilm(canvas:HTMLCanvasElement, print:HTMLCanvasElement
     const sheen=c.createLinearGradient(-size/2,0,size/2,0);sheen.addColorStop(0,'#ffffff00');sheen.addColorStop(.58,'#ffffff22');sheen.addColorStop(1,'#ffffff00');
     c.fillStyle=sheen;c.fillRect(-size/2,-ch/2,size,ch);
     fill(c,'#414249',-size/2,-ch/2,size,ch*.047);fill(c,'#414249',-size/2,ch*.40,size,ch*.10);
-    c.fillStyle='#eeeae0';caption(c,'TRAVEL STUDIO   ·   KEEP FLAT',-size*.45,-ch*.465,size*.025,size*.9,'system-ui','800');
-    caption(c,'TRAVEL STUDIO',-size*.45,ch*.465,size*.065,size*.9,'system-ui','italic 900');
+    c.fillStyle='#eeeae0';caption(c,'TRAVEL STUDIO   ·   KEEP FLAT',-size*.45,-ch*.465,size*.025,size*.9,printFamily,'700');
+    caption(c,'TRAVEL STUDIO',-size*.45,ch*.465,size*.065,size*.9,printFamily,'italic 700');
   }
   c.restore();
   const surface=c.createLinearGradient(0,ySlot,0,h);surface.addColorStop(0,'#647b4f');surface.addColorStop(1,'#465c37');
@@ -199,5 +200,5 @@ export function paintPrintFilm(canvas:HTMLCanvasElement, print:HTMLCanvasElement
   fill(c,'#cfcec6',px+panelWidth*.08,ySlot+h*.028,panelWidth*.84,h*.030);
   fill(c,'#242423',px+panelWidth*.105,ySlot+h*.035,panelWidth*.79,h*.016);
   for(const [x,r,color] of [[.09,.051,'#e0e2d9'],[.91,.035,'#f07356']] as const){c.beginPath();c.arc(px+panelWidth*x,h*.94,unit*r,0,Math.PI*2);c.fillStyle=color;c.fill();}
-  c.fillStyle='#f7f1db';c.textAlign='center';caption(c,'Travel Studio',w*.5,h*.95,unit*.056,panelWidth*.51,'system-ui','italic 900');c.textAlign='left';
+  c.fillStyle='#f7f1db';c.textAlign='center';caption(c,'Travel Studio',w*.5,h*.95,unit*.056,panelWidth*.51,printFamily,'italic 700');c.textAlign='left';
 }

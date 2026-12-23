@@ -14,6 +14,6 @@ export function SpatialButton({open}:{open:()=>void}){
   return <Button className="spatial-button" aria-label="空间相册"
     title={all.length?`已建模 ${ready} / ${all.length} 张${errors?' · '+errors+' 张待重试':''}`:'预览 3D 浮岛'}
     icon={<Icon size={16} className={Icon===LoaderCircle?'spin':undefined}/>} onClick={open}>
-    {pending&&!spatial.isPaused()?`建模 ${ready}/${all.length}`:'空间相册'}
+    {pending&&!spatial.isPaused()?`建模 ${ready}/${all.length}`:'3D 空间相册'}
   </Button>;
 }

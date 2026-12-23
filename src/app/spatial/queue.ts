@@ -1,7 +1,7 @@
 import type {ComputeMode} from './accelerator';
-import {calibrated, layersOf} from './observation';
+import {layersOf} from './observation';
 import {hasNativeDepth,forwardNative} from './nativeDepth';
-import {defaults,type SceneOptions} from './tuning';
+import {defaults,frame,type SceneOptions} from './tuning';
 import type { Scene } from './scenes';
 import type { PhotoRecord } from '../../domain';
 import type { AssetStore, DepthField, spatialCache } from '../../storage';
@@ -29,7 +29,9 @@ async function pixels(assets:AssetStore,photo:PhotoRecord,quality?:Quality) {
   if(!blob)throw new Error('找不到照片，请重新导入。');
   return createImageBitmap(blob);
 }
-function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal,options:SceneOptions=defaults):Promise<GaussianCloud>{
+const framing=(options:SceneOptions)=>JSON.stringify([frame(options),options.focalMM]);
+function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal,options:SceneOptions=defaults,
+  canonical?:GaussianCloud,save?:(cloud:GaussianCloud)=>void):Promise<GaussianCloud>{
   if(signal.aborted){bitmap.close();return Promise.reject(aborted());}
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('./lift.worker.ts',import.meta.url),{type:'module'});
@@ -37,9 +39,12 @@ function lift(bitmap:ImageBitmap,field:DepthField,scene:Scene,signal:AbortSignal
     const cancel=()=>{stop();reject(aborted());};
     const timer=setTimeout(()=>{stop();reject(new Error('场景生成超时，请重试。'));},45000);
     signal.addEventListener('abort',cancel,{once:true});
-    worker.onmessage=({data})=>{stop();if(data.error)reject(new Error(data.error));else resolve(data.cloud);};
+    worker.onmessage=({data})=>{stop();if(data.error)reject(new Error(data.error));else {if(data.cache)save?.(data.cache);resolve(data.cloud);}};
     worker.onerror=()=>{stop();reject(new Error('无法启动本地建模线程。'));};
-    worker.postMessage({bitmap,field,scene,options},[bitmap]);
+    // Structured clone only the geometry. Transferring a cached buffer
+    // would detach it from the renderer and break subsequent PLY exports.
+    try{worker.postMessage({bitmap,field,scene,options,canonical:canonical?{...canonical,surface:undefined}:undefined},[bitmap]);}
+    catch(error){stop();bitmap.close();reject(error);}
   });
 }
 
@@ -68,7 +73,7 @@ export class SpatialQueue {
   private idle?:ReturnType<typeof setTimeout>;
   private unavailable?:string;
   private volatile=new Map<string,DepthField>();
-  private last?:{id:string;cloud:GaussianCloud};
+  private last?:{id:string;cloud:GaussianCloud;key:string;full:boolean};
   private installing=false;
   private paused=false;
   private notify(){this.state=new Map(this.state);this.listeners.forEach(fn=>fn());}
@@ -178,7 +183,7 @@ export class SpatialQueue {
         const start=performance.now();
         const cloud=await lift(bitmap,field,'space',signal);
         signal.throwIfAborted();
-        this.last={id,cloud};this.pendingQuality.delete(id);
+        this.last={id,cloud,key:framing(defaults),full:true};this.pendingQuality.delete(id);
         this.set(id,{stage:'ready',count:cloud.count,cached:persisted,reused,totalMs:Math.round(performance.now()-begin),stats:field.stats,camera:field.camera,buildMs:Math.round(performance.now()-start)});
       }finally{bitmap.close();}
     }catch(error){
@@ -190,13 +195,16 @@ export class SpatialQueue {
     }
   }
   async scene(photo:PhotoRecord,scene:Scene,signal:AbortSignal,options:SceneOptions=defaults,neighbors:PhotoRecord[]=[]){
-    const id=photo.assetId;
+    signal.throwIfAborted();
+    const id=photo.assetId,entry=this.state.get(id);
     if(this.preview?.id===id&&this.state.get(id)?.stage==='refining'){
       const field=this.preview.field;
       return lift(await pixels(this.assets,photo),field,scene,signal,{...options,preview:true});
     }
     const solid=scene==='space'&&(!options.back||options.back==='solid');
-    if(solid&&!options.crop&&!options.focalMM&&this.last?.id===id)return layersOf(this.last.cloud,options.layers);
+    const key=framing(options);
+    const last=this.last?.id===id&&this.last.key===key?this.last:undefined;
+    if(solid&&last?.full)return layersOf(last.cloud,options.layers);
     const field=await this.field(id);
     signal.throwIfAborted();
     if(!field){
@@ -214,8 +222,13 @@ export class SpatialQueue {
       }
       options={...options,neighbors:sides};
     }
-    const input=solid?calibrated(field,options.focalMM):field;
-    const cloud=await lift(await pixels(this.assets,photo,field.stats?.quality),input,scene,signal,options);
+    const shared=solid||scene!=='space';
+    const canonical=shared&&last?.cloud.core?.quality===(field.stats?.quality??'normal')?last?.cloud:undefined;
+    const save=(cloud:GaussianCloud,full=false)=>{
+      if(!signal.aborted&&this.photos.has(id)&&this.state.get(id)===entry&&!this.pendingQuality.has(id))this.last={id,cloud,key,full};
+    };
+    const cloud=await lift(await pixels(this.assets,photo,field.stats?.quality),field,scene,signal,options,canonical,save);
+    if(solid)save(cloud,true);
     return solid?layersOf(cloud,options.layers):cloud;
   }
 }

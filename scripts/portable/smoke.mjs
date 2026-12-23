@@ -17,7 +17,7 @@ try {
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
   page.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,300))});
-  await page.goto(pathToFileURL('tmp/Travel-Studio-1.5-Portable.html').href);
+  await page.goto(pathToFileURL('tmp/Travel-Studio-1.6-Preview-Portable.html').href);
   const status=()=>page.locator('#status').innerText();
   const pick=()=>page.locator('#file').setInputFiles(process.argv[2]);
   if(process.env.QUALITY)await page.selectOption('#quality',process.env.QUALITY);

@@ -135,10 +135,40 @@ export function ProjectDialog({art,onClose,onOpen,onNew}:{art?:ArtworkDocument;o
   };
   return <Modal title="旅行项目" onClose={onClose}>{recovery?<ReadonlyRecovery value={recovery} onBack={()=>setRecovery(undefined)}/>:<>{services.startupRecovery&&<p className="notice">{services.startupRecovery.message}</p>}<div className="project-actions"><Button icon={<Plus size={16}/>} onClick={onNew}>新建项目</Button><Button icon={<FolderOpen size={16}/>} onClick={()=>input.current?.click()}>打开项目文件</Button><input ref={input} type="file" accept=".travelstudio" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void open(f);}}/></div><div className="project-save"><h3>让记忆可以继续编辑</h3><p>项目文件包含原始照片和精确位置。公开分享请优先使用导出图片。</p><Button icon={<FileArchive size={16}/>} onClick={()=>save(false)} disabled={!!busy}>保存完整项目包</Button><Button variant="quiet" onClick={()=>save(true)} disabled={!!busy||!art}>仅打包当前作品与关联资料</Button></div>{busy&&<TaskFeedback stage={busy}/>} {error&&<TaskFeedback error={error}/>}<h3 className="subheading">保存在这台设备</h3><div className="project-list">{list.map(p=><button key={p.id} data-testid={`project-${p.id}`} onClick={()=>void openLocal(p.id)} disabled={!!busy}><span><strong>{p.name}</strong><small>{p.recoveryOnly?'仅恢复':`${p.artworks} 件作品`} · {Number.isFinite(Date.parse(p.updatedAt))?new Date(p.updatedAt).toLocaleString():'时间未记录'}</small></span><FolderOpen size={18}/></button>)}</div><p className="help-text">浏览器自动保存用于恢复；下载项目包，才能独立保管和转移到其他设备。</p></>}</Modal>;
 }
-export function SettingsDialog({onClose,onExtension}:{onClose:()=>void;onExtension:(manifest:unknown)=>void}){
+export function SettingsDialog({onClose,onExtension,auto,onAuto,onRebuild,onDiagnostics}:{
+  onClose:()=>void;onExtension:(manifest:unknown)=>void;auto:boolean;onAuto:(v:boolean)=>void;
+  onRebuild:()=>void;onDiagnostics:()=>void;
+}){
+  const [tab,setTab]=useState(0);
+  const count=useProject().library.photos.length;
   const services=useServices(),ui=services.useUI(),[error,setError]=useState(''),[ai,setAI]=useState<{enabled:boolean;providerId?:string;model?:string}>(),input=useRef<HTMLInputElement>(null);
-  useEffect(()=>{if(IS_GITHUB_PAGES)return;void fetch('/api/ai/status').then(r=>r.ok?r.json():undefined).then(setAI).catch(()=>undefined);},[]);
-  return <Modal title="偏好与扩展" onClose={onClose}><Select label="界面材质" value={ui.workspace.reducedEffects} onChange={reducedEffects=>ui.setWorkspace({reducedEffects})} options={[{value:'standard',label:'标准 · 柔和透明与模糊'},{value:'light',label:'轻量 · 减少背景采样'},{value:'opaque',label:'减少透明度 · 高对比表面'}]}/><div className="settings-section"><h3>服务与隐私</h3><p>照片、位置关系和作品保存在本机。地图和搜索请求会发送当前范围与关键词；照片不会自动上传。</p>{Object.values(services.policies).map(p=><div className="provider-row" key={p.id}><span><strong>{p.label}</strong><small>{p.notes}</small></span><a href={p.policyURL} target="_blank" rel="noreferrer" aria-label={`查看 ${p.label} 政策`}><ExternalLink size={15}/></a></div>)}<p className="help-text">公共服务没有可用性保证。默认不批量预取地图，不自动补全搜索。</p></div><div className="settings-section"><h3>声明式扩展</h3><p>安装经过校验的风格、模板或地图数据清单。扩展不会执行项目内脚本。</p><Button icon={<Upload size={16}/>} onClick={()=>input.current?.click()}>导入扩展 JSON</Button><input ref={input} type="file" accept="application/json,.json" hidden onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(f.size>1_000_000)throw new Error('清单超过 1 MB。');onExtension(JSON.parse(await f.text()));}catch(err){setError((err as Error).message);}e.target.value='';}}/>{services.extensions.list().map(e=><div className="provider-row" key={`${e.manifest.id}@${e.manifest.version}`}><span><strong>{e.manifest.name}</strong><small>{e.manifest.version} · {e.state}</small></span><Badge>{e.manifest.kind}</Badge></div>)}</div><div className="settings-section"><h3>可选 AI</h3><p>{ai?.enabled?`已配置 ${ai.providerId} / ${ai.model}。每次新照片与用途仍需要授权。`:IS_GITHUB_PAGES?'GitHub Pages 静态版不提供 AI 网关。照片本地处理、真实地图、导出和项目保存均可直接使用。':'尚未配置本地 AI 网关。照片本地处理、真实地图、导出和项目保存均可直接使用。'}</p></div>{error&&<TaskFeedback error={error}/>}</Modal>;
+  useEffect(()=>{if(tab!==3||IS_GITHUB_PAGES)return;void fetch('/api/ai/status').then(r=>r.ok?r.json():undefined).then(setAI).catch(()=>undefined);},[tab]);
+  return <Modal title="偏好与扩展" onClose={onClose}>
+    <nav className="studio-setting-tabs" aria-label="设置分类">
+      {['外观与交互','3D 重建','服务与隐私','扩展与 AI'].map((label,i)=>
+        <button key={label} onClick={()=>setTab(i)} aria-pressed={i===tab}>{label}</button>)}
+    </nav>
+    <div className="studio-setting-body">
+      {tab===0&&<>
+        <Select label="界面材质" value={ui.workspace.reducedEffects} onChange={reducedEffects=>ui.setWorkspace({reducedEffects})} options={[{value:'standard',label:'标准 · 柔和透明与模糊'},{value:'light',label:'轻量 · 减少背景采样'},{value:'opaque',label:'减少透明度 · 高对比表面'}]}/>
+        <Switch label="首页自动轮播" checked={auto} onChange={onAuto}/>
+        <p>系统开启减少动态效果时，首页默认静止。手动选择造型也会暂停轮播。</p>
+        <div className="settings-section"><h3>本机状态</h3>
+          <p>检查项目保存、存储与任务状态。</p>
+          <Button onClick={onDiagnostics}>查看诊断</Button>
+        </div>
+      </>}
+      {tab===1&&<div className="settings-section">
+        <h3>画质与计算设备</h3>
+        <p>在空间相册里为当前照片选择画质、调整焦距，或查看实际推理后端。电脑和手机可用的选项取决于设备与浏览器。</p>
+        <p>首次建模需要约 27 MB 的深度模型，可在建模面板导入本地模型。背面根据可见内容推测。</p>
+        <Button variant="primary" onClick={onRebuild}>{count?'打开建模设置':'用示例打开建模设置'}</Button>
+      </div>}
+      {tab===2&&<div className="settings-section"><h3>服务与隐私</h3><p>照片、位置关系和作品保存在本机。地图和搜索请求会发送当前范围与关键词；照片不会自动上传。</p>{Object.values(services.policies).map(p=><div className="provider-row" key={p.id}><span><strong>{p.label}</strong><small>{p.notes}</small></span><a href={p.policyURL} target="_blank" rel="noreferrer" aria-label={`查看 ${p.label} 政策`}><ExternalLink size={15}/></a></div>)}<p className="help-text">公共服务没有可用性保证。默认不批量预取地图，不自动补全搜索。</p></div>}
+      {tab===3&&<><div className="settings-section"><h3>声明式扩展</h3><p>安装经过校验的风格、模板或地图数据清单。扩展不会执行项目内脚本。</p><Button icon={<Upload size={16}/>} onClick={()=>input.current?.click()}>导入扩展 JSON</Button><input ref={input} type="file" accept="application/json,.json" hidden onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{if(f.size>1_000_000)throw new Error('清单超过 1 MB。');onExtension(JSON.parse(await f.text()));}catch(err){setError((err as Error).message);}e.target.value='';}}/>{services.extensions.list().map(e=><div className="provider-row" key={`${e.manifest.id}@${e.manifest.version}`}><span><strong>{e.manifest.name}</strong><small>{e.manifest.version} · {e.state}</small></span><Badge>{e.manifest.kind}</Badge></div>)}</div><div className="settings-section"><h3>可选 AI</h3><p>{ai?.enabled?`已配置 ${ai.providerId} / ${ai.model}。每次新照片与用途仍需要授权。`:IS_GITHUB_PAGES?'GitHub Pages 静态版不提供 AI 网关。照片本地处理、真实地图、导出和项目保存均可直接使用。':'尚未配置本地 AI 网关。照片本地处理、真实地图、导出和项目保存均可直接使用。'}</p></div>
+        {error&&<TaskFeedback error={error}/>}</>}
+    </div>
+  </Modal>;
 }
 export function AIConsentDialog({node,art,onClose,onResult}:{node:SceneNode;art:ArtworkDocument;onClose:()=>void;onResult:(result:AIResult,prompt:string)=>void|Promise<void>}){
   const services=useServices(),src=useAssetURL(node.assetId),[status,setStatus]=useState<{enabled:boolean;providerId:string;model:string}>(),[prompt,setPrompt]=useState(`将照片转化为 ${art.styleId} 艺术风格，保留主体、建筑与人物身份，不新增地理内容。`),[agree,setAgree]=useState(false),[phase,setPhase]=useState(''),[error,setError]=useState(''),handle=useRef<{cancel:()=>void}|undefined>(undefined);

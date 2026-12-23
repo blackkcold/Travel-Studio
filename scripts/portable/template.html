@@ -2,11 +2,12 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; font-src data:; worker-src blob:; img-src data: blob:; connect-src 'none'; base-uri 'none'">
 <title>Travel Studio · 单图重建</title>
 <style>
+{{typefaces}}
 :root{color-scheme:dark;--gold:#f1d4a0;--muted:#aebace;--edge:#ffffff29}
-*{box-sizing:border-box}body{margin:0;font:14px/1.6 system-ui,sans-serif;background:#070e19;color:#f5f5f1}
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 "Noto Sans SC","Noto Sans",sans-serif;background:#070e19;color:#f5f5f1}
 main{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:max(15px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
 header,nav,footer{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;position:relative}
 header{justify-content:space-between;font-weight:600;letter-spacing:1px}small{color:var(--muted);font-weight:400}header span{color:var(--gold);margin-right:7px}
@@ -21,7 +22,7 @@ p{margin:0;color:var(--muted)}#status{margin:3px 0 10px;text-align:center;color:
 #photo{filter:brightness(.7)}footer{color:var(--muted);font-size:12px;margin-top:10px;gap:6px}
 #credits{background:none;border:0;text-decoration:underline;min-height:auto;padding:0}
 dialog{max-width:min(92vw,760px);max-height:80vh;background:#101927;color:#eee;border:1px solid var(--edge);border-radius:14px}
-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}dialog::backdrop{background:#000a}
+dialog pre{font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}dialog::backdrop{background:#000a}
 [hidden]{display:none!important}
 @media(max-width:520px){main{padding-left:10px;padding-right:10px}button,select{padding:9px 12px}header{font-size:13px}footer{text-align:center}nav{gap:7px}#intro p{font-size:13px}}
 </style></head><body>

@@ -2,7 +2,7 @@ import type { ArtworkDocument, CameraSpec, ElementVisibility, JourneySnapshot, P
 import { assertValidProject } from './validation';
 
 export const SCHEMA_VERSION = 1 as const;
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0-dev.1';
 export const DEFAULT_CAMERA: CameraSpec = { center: [135.7681, 35.0116], zoom: 11, bearing: 0, pitch: 0, terrain: false, exaggeration: 1, terrainProvider: 'mapterhorn', projection: 'mercator' };
 export const DEFAULT_VISIBILITY: ElementVisibility = { map: true, photos: true, route: true, arrows: false, numbers: true, names: true, legend: false, title: true, date: true, coordinates: false, message: true, texture: true, border: true, stamp: true, compass: true, holes: true, string: true, shadow: true };
 export function newId(prefix: string): string { return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`; }

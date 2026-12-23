@@ -28,7 +28,12 @@ await page.route('**/*',r=>{
 });
 const button=(s)=>page.getByRole('button',{name:s,exact:typeof s==='string'}).first();
 const click=async s=>button(s).click({timeout:90000});
-const wait=async ()=>page.waitForFunction(()=>document.querySelector('[title="查看建模队列"]')?.textContent.includes('1 / 1'),null,{timeout:180000});
+const wait=async ()=>{
+ // A finished depth job can still be composing its first view. Wait for
+ // the actual scene before inspecting, exporting or changing calibration.
+ await root.getByTitle('查看建模队列').filter({hasText:'1 / 1'}).waitFor({timeout:180000});
+ await root.getByRole('button',{name:'查看重建明细'}).waitFor({timeout:90000});
+};
 const stat=async()=>{await page.locator('.sg-compute').waitFor({timeout:90000});return page.locator('.sg-compute').innerText()};
 const shot=async label=>{if(label==="failure")await page.screenshot({path:"tmp/"+name+"-"+label+".png",timeout:90000})};
 const root=page.getByRole('dialog',{name:'空间相册'});
@@ -37,6 +42,18 @@ const output=async (key,s)=>{
  const get=page.waitForEvent('download',{timeout:480000});await click(s);
  const file=await get;
  const bytes=fs.readFileSync(await file.path());
+ if(key==='model'||key==='cached'){
+   const header=bytes.subarray(0,512).toString('ascii');
+   const info=header.match(/comment TravelStudioCore (\d+) space (\w+) (\d+) (\d+) (\d+)/);
+   assert.ok(info,'Export is missing the 3D Core space header');
+   const [,version,quality,observed,inferred,sourceCount]=info;
+   assert.equal(version,'1');
+   assert.equal(quality,mobile?'lite':'fine');
+   assert.equal(Number(observed)+Number(inferred),Number(sourceCount));
+   assert.ok(Number(observed)>0);
+   assert.equal(Number(header.match(/element vertex (\d+)/)?.[1]),Number(sourceCount));
+   log.geometry={version:Number(version),quality,observed:Number(observed),inferred:Number(inferred),sourceCount:Number(sourceCount)};
+ }
  const path='tmp/'+name+'-'+key+'.'+file.suggestedFilename().split('.').pop();
  fs.writeFileSync(path,bytes);
  const hash=createHash('sha256').update(bytes).digest('hex');console.log('export',path,bytes.length,hash);
@@ -56,26 +73,27 @@ const verifyRecord=async cached=>{
 };
 try{
  await page.goto(url);
+ await click('旅行地图');
  let t=Date.now();const c=page.waitForEvent('filechooser');await click('从照片开始');await(await c).setFiles(image);
  await page.locator('.welcome-card').waitFor({state:'detached'});
  await page.locator('.global-task').waitFor({state:'detached'});
  await click('空间相册');await wait();
  log.initialMs=Date.now()-t;console.log('ready',log.initialMs);
  await root.locator('canvas.sg-view').waitFor();
- await click('背面与多帧');log.normal=await stat();console.log('default',log.normal);
+ await click('立体建模');log.normal=await stat();console.log('default',log.normal);
 
  if(!mobile){
   await root.getByLabel('本次重建引擎').selectOption('cpu');
   await click('精细重建');
   await page.locator('.sg-compute').waitFor({state:'hidden'});
   await wait();
-  if(!await page.locator('.sg-compute').isVisible())await click('背面与多帧');
+  await click('查看重建明细');
   log.fine=await stat();console.log('fine',log.fine);
 
  }
  await verifyRecord(false);
  if(!mobile)assert.equal(log.fresh.depth.compute,'cpu');
- const reopen=async()=>{await click('背面与多帧');await button('完整场景').waitFor();};
+ const reopen=async()=>{await wait();await click('立体建模');await click('视角');await button('完整场景').waitFor();};
  await click('45°');await reopen();
  await click('仅原片采样');await reopen();
  assert.equal(await button('仅原片采样').getAttribute('aria-pressed'),'true');
@@ -100,7 +118,7 @@ try{
  await page.reload();
  await click('空间相册');await wait();
  await root.locator('canvas.sg-view').waitFor();
- await click('背面与多帧');
+ await click('查看重建明细');
  assert.match(await stat(),/复用深度缓存/);
  await verifyRecord(true);
  assert.deepEqual(log.history.depth,log.fresh.depth);

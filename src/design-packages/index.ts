@@ -11,8 +11,8 @@ export interface ArtStyle {
   roadWidth: number; labelDensity: number; palettes: ArtPalette[];
 }
 const palette = (id: string, name: string, paper: string, ink: string, accent: string, land: string, water: string, park: string, road: string, building: string): ArtPalette => ({ id, name, paper, ink, accent, land, water, park, road, roadCase: paper, building, label: ink, route: accent });
-const serif = '"Noto Serif SC", Georgia, serif';
-const sans = 'Inter, "Noto Sans SC", sans-serif';
+const serif = '"Noto Serif SC", "Noto Serif", serif';
+const sans = '"Noto Sans SC", "Noto Sans", sans-serif';
 export let STYLES: readonly ArtStyle[] = [
   { id: 'ink', version: '1.0.0', name: '东方水墨', english: 'Ink & wash', description: '墨色山水，朱砂留印', font: serif, texture: 'rice', roadWidth: .75, labelDensity: .75, palettes: [palette('jade', '青山', '#f4f0e6', '#303e3a', '#b04c3b', '#e7e8dc', '#bfd0ca', '#c4cbb9', '#7a8680', '#b8c0b8'), palette('indigo', '远岚', '#edf0ed', '#334553', '#ac5260', '#dce4e0', '#aec6d2', '#b9c8c5', '#7d919c', '#b6c4cc')] },
   { id: 'sketch', version: '1.0.0', name: '精致手绘', english: 'Field notes', description: '彩铅线条，轻柔淡彩', font: serif, texture: 'pencil', roadWidth: 1.15, labelDensity: .9, palettes: [palette('meadow', '原野', '#fbf6e9', '#4d5748', '#bc6f52', '#eee9d6', '#b5d9db', '#cad5b2', '#baab89', '#ddbd9d'), palette('rose', '暮色', '#fcf1ed', '#654e54', '#9f5571', '#f0e0da', '#b8cbdc', '#d7d3bd', '#b99f99', '#d7b5b2')] },
