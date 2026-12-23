@@ -6,17 +6,17 @@
 
 [Open in browser](https://blackkcold.github.io/Travel-Studio/) · [Download](https://github.com/blackkcold/Travel-Studio/releases/latest) · [Guide in Chinese](docs/USER_GUIDE.md) · [简体中文](README.md)
 
-## Development preview · 3D Studio
+## 1.6.0 · 3D Studio
 
 Choose **导入照片** to start with one photo, or pick a style before importing. **体验示例** opens an isolated sample project. **设置** groups appearance, 3D options, privacy and extensions. Travel maps and prints have separate entrances. The interface uses bundled Noto Sans SC fonts.
 
-The spatial view, the island and all ten styles share [3D Core](docs/CORE3D.md). Occluded surfaces are estimates and artistic scenes may compress depth. [Workflow checks](docs/STUDIO_FLOWS.md) cover twenty tasks. Public links above still point to the published version.
+The spatial view, the island and all ten styles share [3D Core](docs/CORE3D.md). Occluded surfaces are estimates and artistic scenes may compress depth. [Workflow checks](docs/STUDIO_FLOWS.md) cover twenty tasks.
 
 ## Turn the photograph around
 
 ![Three views of the same barn diorama at 35, 90 and 135 degrees](public/scenes/miniature.webp)
 
-Open **空间相册 → 背面与多帧**. In version 1.5.0, 单图重建 estimates depth globally and refines selected regions. Check the approximate backs at seven angles, isolate original samples, adjust the 35 mm equivalent focal length and export inference diagnostics. Fine reconstruction is experimental and can regress. The full package includes CPU and WebGPU graphs. [Native hosts](native/README.md) require separate builds and hardware verification. The four previous modes remain available. See [single-photo reconstruction](docs/SINGLE_PHOTO.md). Choose **微缩舞台** for a framed relief with wooden sides and a decorative landscape on the reverse.
+Open **空间相册 → 背面与多帧**. Since version 1.5.0, 单图重建 estimates depth globally and refines selected regions. Check the approximate backs at seven angles, isolate original samples, adjust the 35 mm equivalent focal length and export inference diagnostics. Fine reconstruction is experimental and can regress. The full package includes CPU and WebGPU graphs. [Native hosts](native/README.md) require separate builds and hardware verification. The four previous modes remain available. See [single-photo reconstruction](docs/SINGLE_PHOTO.md). Choose **微缩舞台** for a framed relief with wooden sides and a decorative landscape on the reverse.
 
 Try the 18-view synthetic lighthouse under **体验示例 → 立体建模 → 多帧**. A [calibrated RGB-D capture](docs/MULTIVIEW.md) in .tsmv format supports local fusion, optional colour refinement and PLY export. The diorama is an artistic interpretation. Save your capture separately from the project.
 

@@ -19,8 +19,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Travel Studio</string>
 <key>CFBundleIdentifier</key><string>studio.travel.depth.preview15</string>
-<key>CFBundleVersion</key><string>10500</string>
-<key>CFBundleShortVersionString</key><string>1.5.0</string>
+<key>CFBundleVersion</key><string>10600</string>
+<key>CFBundleShortVersionString</key><string>1.6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>TravelStudio</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>

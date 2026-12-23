@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { rolldown } from 'rolldown';
 
-const file = 'tmp/Travel-Studio-1.6-Preview-Portable.html';
+const file = 'tmp/Travel-Studio-1.6.0-Portable.html';
 const read = path => readFileSync(path, 'utf8');
 const model = readFileSync('public/models/depth-anything-v2-small-uint8.onnx');
 const wasm = readFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm');

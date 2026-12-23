@@ -1,6 +1,6 @@
-# Travel Studio 1.6 开发版单文件离线体验
+# Travel Studio 1.6.0 单文件离线体验
 
-在浏览器中直接打开 `Travel-Studio-1.6-Preview-Portable.html`，选择轻量、标准或精细，再选一张 JPEG、PNG 或 WebP 照片。拖动旋转，双击回正。左右按钮每次转 45°。可保存当前角度的 PNG，或导出不含环境天空和原片贴图的高斯 PLY。单图只估计相对深度，背面属于推测。关闭页面后需重新选择照片。
+在浏览器中直接打开 `Travel-Studio-1.6.0-Portable.html`，选择轻量、标准或精细，再选一张 JPEG、PNG 或 WebP 照片。拖动旋转，双击回正。左右按钮每次转 45°。可保存当前角度的 PNG，或导出不含环境天空和原片贴图的高斯 PLY。单图只估计相对深度，背面属于推测。关闭页面后需重新选择照片。
 
 文件已包含 CPU 单线程 ONNX Runtime Web、Depth Anything V2 Small 量化权重和第三方许可。页面不依赖本地服务器，不写入相册或项目缓存。浏览器需支持 Blob Worker、WebAssembly SIMD、OffscreenCanvas 2D 和 Web Crypto。交互和 PNG 还需要 WebGL 2。系统文件预览器可能会禁用 JavaScript，须在支持本地 HTML 的浏览器里打开。遇到内存限制请降低档位或缩小原片。硬件推理、队列及十种造型保留在完整版。
 

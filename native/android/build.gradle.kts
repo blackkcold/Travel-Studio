@@ -11,7 +11,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = 10600
-        versionName = "1.6.0-dev.1"
+        versionName = "1.6.0"
         ndk { abiFilters.add("arm64-v8a") }
     }
     buildTypes { getByName("debug") { applicationIdSuffix = ".preview16" } }

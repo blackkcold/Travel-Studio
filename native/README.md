@@ -1,4 +1,4 @@
-# Travel Studio 1.6.0-dev.1 · 端侧推理
+# Travel Studio 1.6.0 · 端侧推理
 
 网页可独立运行。宿主通过同源消息接收少量 RGB 像素，返回相对逆深度。打开浏览器页面不会直接调用 Core ML、Windows ML 或 LiteRT。手机、电脑实测仍须由测试者在目标设备完成。
 
@@ -56,7 +56,7 @@ node native/prepare.mjs android
 gradle -p native/android assembleDebug
 ```
 
-1.6.0-dev.1 调试包使用独立标识 `studio.travel.depth.preview16`，版本代码为 10600。它与 1.3 和 1.5 预览包分开安装，数据目录相互独立。需要迁移旧项目时，请先从旧版导出项目包，再用预览版打开。私测包使用单独的开发签名。最低 Android 12，限 arm64-v8a。使用最新 Android System WebView。工程直接读取 `native/out/android`。文件选择器通过系统文档选择框返回 content URI。该调试壳无网络权限，在线地图不可用。
+1.6.0 调试包使用独立标识 `studio.travel.depth.preview16`，版本代码为 10600。它与 1.3 和 1.5 预览包分开安装，数据目录相互独立。需要迁移旧项目时，请先从旧版导出项目包，再用预览版打开。私测包使用单独的开发签名。最低 Android 12，限 arm64-v8a。使用最新 Android System WebView。工程直接读取 `native/out/android`。文件选择器通过系统文档选择框返回 content URI。该调试壳无网络权限，在线地图不可用。
 
 当前网页通过本地 Blob 和临时下载链接导出。Android 宿主在本地顶层文档中拦截该调用，使用 [ACTION_CREATE_DOCUMENT](https://developer.android.com/training/data-storage/shared/documents-files#create-file) 打开系统保存框，不额外申请存储权限。支持 PNG、JPG、WebP、PLY、MP4、WebM、JSON、.travelstudio、ZIP。视频是否能生成仍取决于 WebView 编码能力。需要 WebView 实现 WEB_MESSAGE_LISTENER 和 DOCUMENT_START_SCRIPT。仅允许用户选定的 content URI 作为输出，不处理远程 URL、任意文件路径或通用浏览器下载。
 
