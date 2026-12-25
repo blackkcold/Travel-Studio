@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Box, ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, Layers, Map, MapPinned, Pause, Play, Scan, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Box, ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, Layers, Map, MapPinned, Palette, Pause, Play, Scan, Settings2, ShieldCheck } from 'lucide-react';
 import { presets, labelFor, type Scene } from '../core3d';
 
 const groups = [
@@ -29,7 +29,7 @@ export function saveRotation(value:boolean){
 
 type HomeProps={
   busy:boolean; covered:boolean; photos:number; artwork:boolean; auto:boolean;
-  onOpen:(tool:'project'|'settings'|'photo-print'|'spatial')=>void;
+  onOpen:(tool:'project'|'settings'|'photo-print'|'color-specimen'|'spatial')=>void;
   onContinue:()=>void; onAtlas:()=>void; onArtwork:()=>void;
   scene:Scene; onScene:(scene:Scene,explicit:boolean)=>void; onUpload:()=>void; onDemo:()=>void;
 };
@@ -82,6 +82,7 @@ export function StudioHome(p:HomeProps){
         <span aria-current="page"><Box/>3D 创作</span>
         <button onClick={p.onAtlas}><Map/>旅行地图</button>
         <button onClick={()=>p.onOpen('photo-print')}><MapPinned/>地图相纸</button>
+        <button onClick={()=>p.onOpen('color-specimen')}><Palette/>色彩标本</button>
         {p.artwork&&<button onClick={p.onArtwork}><Layers/>作品创作</button>}
       </nav>
       <div className="studio-tools">
