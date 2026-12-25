@@ -1,0 +1,58 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {UNKNOWN_PHOTO} from './helpers/app';
+
+test('local color specimen from actual home entry: edit, sample, export native sizes and recover',async({page},info)=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('./');
+  await page.getByRole('button',{name:'色彩标本',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'色彩标本'});
+  await expect(dialog.getByText('先选择一张照片')).toBeVisible();
+  const chooser=page.waitForEvent('filechooser');
+  await dialog.getByRole('button',{name:'导入照片'}).click();
+  await (await chooser).setFiles(UNKNOWN_PHOTO);
+  const preview=dialog.getByLabel('色彩标本预览');
+  await expect(preview).toBeVisible({timeout:90000});
+  await expect.poll(()=>preview.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(1800);
+  await dialog.getByLabel('标本标题').fill('旅途的色彩');
+  await dialog.getByLabel('标本日期（可选）').fill('2026.12.25');
+  const bounds=await preview.boundingBox();expect(bounds).not.toBeNull();
+  await preview.click({position:{x:bounds!.width*.6,y:bounds!.height*.45}});
+  await expect(dialog.getByRole('slider',{name:'横向位置'})).not.toHaveValue('50');
+  await dialog.getByRole('slider',{name:'横向位置'}).fill('95');
+  await dialog.getByRole('slider',{name:'纵向位置'}).fill('80');
+  await dialog.getByRole('button',{name:'取当前点'}).click();
+  const selected=await dialog.locator('.specimen-swatches button[aria-pressed=true]').getAttribute('aria-label');
+  await dialog.getByRole('button',{name:'在本机保存草稿'}).click();
+  await expect(dialog.locator('.specimen-status')).toContainText('草稿已保存');
+  for(const [label,width,height] of [['竖幅 4:5',1800,2250],['横幅 8:5',2400,1500]] as const){
+    await dialog.getByRole('button',{name:label}).click();
+    await expect.poll(()=>preview.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(width);
+    const waiting=page.waitForEvent('download');
+    await dialog.getByRole('button',{name:'导出 PNG'}).click();
+    const download=await waiting,path=info.outputPath(width+'.png');await download.saveAs(path);
+    const png=await readFile(path);
+    expect(png.readUInt32BE(16)).toBe(width);expect(png.readUInt32BE(20)).toBe(height);
+    expect(png.includes(Buffer.from('eXIf'))).toBe(false);
+    await dialog.screenshot({path:info.outputPath(width+'-desktop.png')});
+  }
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await page.reload();
+  await page.getByRole('button',{name:'色彩标本',exact:true}).click();
+  await expect(dialog.getByLabel('标本标题')).toHaveValue('旅途的色彩');
+  await expect(dialog.getByLabel('标本日期（可选）')).toHaveValue('2026.12.25');
+  await expect(dialog.locator('.specimen-swatches button[aria-pressed=true]')).toHaveAttribute('aria-label',selected!);
+  await page.setViewportSize({width:390,height:844});
+  await expect(dialog).toBeVisible();
+  await expect.poll(()=>dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await dialog.evaluate(el=>el.scrollTop=0);
+  await dialog.screenshot({path:info.outputPath('mobile.png')});
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await expect(page.getByRole('button',{name:'色彩标本',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'色彩标本',exact:true}).click();
+  await expect(dialog.getByLabel('标本标题')).toHaveValue('旅途的色彩');
+  await dialog.getByRole('button',{name:'清除已保存草稿'}).click();
+  await expect(dialog.locator('.specimen-status')).toContainText('已清除');
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  expect(errors).toEqual([]);
+});
