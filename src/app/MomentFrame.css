@@ -29,7 +29,8 @@
 @media(max-width:800px){
  .moment-editor{grid-template-columns:minmax(0,1fr);gap:14px}
  .moment-stage{padding:11px}
- .moment-paper.portrait{max-width:245px}
+  .moment-paper.portrait{max-width:245px}
+ .moment-paper.landscape{width:calc(100% + 22px)}
  .moment-controls{gap:9px}
  .moment-drag{cursor:default}
 }

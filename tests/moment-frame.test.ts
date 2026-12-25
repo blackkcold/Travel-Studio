@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { centerMomentCrop,momentCover,momentLayout,momentSeam,sequenceLayout } from '../src/composition';
+import { centerMomentCrop,momentCover,momentLayout,momentSeam,sequenceLayout,wrapMomentCredits } from '../src/composition';
 describe('same-place diptych geometry',()=>{
  it('composes each format natively and keeps photo and map separate',()=>{
   const a=momentLayout('portrait'),b=momentLayout('landscape');
@@ -46,4 +46,13 @@ describe('two-shot sequence',()=>{
    expect(sequenceLayout(shape,45,map)).toEqual(sequenceLayout(shape,56,map));
   });
  }
+});
+
+describe('moment source attribution',()=>{
+ it('wraps measured words and URLs without dropping characters',()=>{
+  const text='地图参考 · OpenFreeMap · https://www.openstreetmap.org/copyright';
+  const lines=wrapMomentCredits(text,17,value=>Array.from(value).length);
+  expect(lines.every(line=>Array.from(line).length<=17)).toBe(true);
+  expect(lines.join('').replace(/\s/g,'')).toBe(text.replace(/\s/g,''));
+ });
 });

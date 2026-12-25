@@ -113,7 +113,15 @@ test('live photo check: fixed Shanghai map under a real pair; capture both layou
  await dialog.getByRole('button',{name:'加入当前位置地图'}).click();
  await expect(dialog.getByText('真实地图已加载',{exact:true})).toBeVisible({timeout:45_000});
  const mobile=dialog.locator('canvas');
- const mapPixel=()=>mobile.evaluate(c=>Array.from((c as HTMLCanvasElement).getContext('2d')!.getImageData(130,1590,90,55).data));
+ const mapPixel=()=>mobile.evaluate(c=>{
+  const canvas=c as HTMLCanvasElement,ctx=canvas.getContext('2d')!;
+  // The source-credit footer reserves height; locate its upper edge to sample
+  // the actual map, not a fixed row inside the new footer.
+  const strip=ctx.getImageData(1,0,1,canvas.height).data;
+  let boundary=canvas.height;
+  while(boundary>0){const i=(boundary-1)*4;if(strip[i]!==21||strip[i+1]!==34||strip[i+2]!==39)break;boundary--;}
+  return Array.from(ctx.getImageData(130,boundary-350,90,55).data);
+ });
  const portraitMap=await mapPixel();await range.fill('70');expect(await mapPixel()).toEqual(portraitMap);
  const portraitDL=page.waitForEvent('download');await dialog.getByRole('button',{name:'导出对照 PNG'}).click();
  const portrait=await readFile((await(await portraitDL).path())!);
@@ -206,4 +214,106 @@ test('sequence: full shots, preview/export parity, playback and mode isolation',
  await d.getByRole('slider',{name:'擦拭两次时刻'}).fill('74');
  await d.getByRole('button',{name:'双镜序列'}).click();await expect(track).toHaveValue('29');
  await d.getByRole('button',{name:'清空此相框'}).click();await expect(track).toHaveValue('50');
+});
+
+test('mobile attribution: measured receipt footer, decoded PNG parity, and no-map fallback',async({page},info)=>{
+ test.setTimeout(240_000);
+ const credits=['OpenFreeMap · https://openfreemap.org/','© OpenMapTiles · https://openmaptiles.org/','© OpenStreetMap contributors · https://www.openstreetmap.org/copyright'];
+ await page.setViewportSize({width:390,height:844});
+ await page.route('https://tiles.openfreemap.org/**',route=>route.abort());
+ // Replace only the map service at its module port, using a self-authored synthetic
+ // canvas, not a captured or redistributed map/tiles. The actual tool UI and
+ // both preview and export paths remain untouched.
+ await page.route('**/src/map/index.ts*',async route=>{
+  const response=await route.fetch();
+  const body=(await response.text())+`\nexport async function renderMapFrame(spec){
+   const canvas=document.createElement('canvas');canvas.width=spec.logicalWidth;canvas.height=spec.logicalHeight;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#c8d8c0';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.fillStyle='#8ebdc3';ctx.beginPath();ctx.moveTo(canvas.width*.76,0);ctx.lineTo(canvas.width*.44,canvas.height);ctx.lineTo(canvas.width*.63,canvas.height);ctx.lineTo(canvas.width*.92,0);ctx.fill();
+   ctx.strokeStyle='#f8f4e5';ctx.lineWidth=8;for(let i=1;i<10;i++){ctx.beginPath();ctx.moveTo(0,canvas.height*i/10);ctx.lineTo(canvas.width,canvas.height*(i+1)/10);ctx.stroke();}
+   ctx.fillStyle='#425d53';ctx.font='20px sans-serif';ctx.fillText('SYNTHETIC MAP FIXTURE',14,32);
+   return {canvas,receipt:{printAttribution:${JSON.stringify(credits)}},dispose(){canvas.width=1;canvas.height=1;}};
+  }\n`;
+  await route.fulfill({response,body});
+ });
+ await page.addInitScript(()=>{
+  const proto=CanvasRenderingContext2D.prototype;
+  const oldFill=proto.fillText,oldTransform=proto.setTransform;
+  const sample=(()=>{let calls:{text:string;x:number;y:number;font:string;fill:string;width:number}[]=[];return {reset:()=>calls=[],get:()=>calls,add:(v:typeof calls[number])=>calls.push(v)};})();
+  (window as unknown as {momentPaint:typeof sample}).momentPaint=sample;
+  proto.setTransform=function(...args:[number,number,number,number,number,number]|[DOMMatrix2DInit?]){const c=this.canvas;if(c.getAttribute('aria-label')==='同址双时刻相框预览')sample.reset();return Reflect.apply(oldTransform,this,args);};
+  proto.fillText=function(text:string,x:number,y:number,maxWidth?:number){if(this.canvas.getAttribute('aria-label')==='同址双时刻相框预览')sample.add({text,x,y,font:this.font,fill:String(this.fillStyle),width:this.measureText(text).width});return maxWidth===undefined?oldFill.call(this,text,x,y):oldFill.call(this,text,x,y,maxWidth);};
+ });
+ await page.goto('./');
+ await page.getByRole('button',{name:'同址双时刻',exact:true}).click();
+ const d=page.getByRole('dialog',{name:'同址双时刻'}),canvas=d.locator('canvas'),out=d.getByRole('button',{name:'导出对照 PNG'});
+ await d.getByLabel('选择较早照片文件').setInputFiles(await fixture(page,false));
+ await d.getByLabel('选择较晚照片文件').setInputFiles(await fixture(page,true));
+ await expect(out).toBeEnabled();
+ await d.getByLabel('作品标题').fill('长标题：不同时间的照片对照 · 时间、地标与地点');
+ await d.getByLabel('地点文字（可留空）').fill('中国 · 合成场景 / 非真实照片位置；独立地点文字');
+ await d.getByLabel('较早时刻').fill('2026-01-01 07:30');
+ await d.getByLabel('较晚时刻').fill('2026-12-31 18:20');
+ await d.getByRole('button',{name:'擦拭对比'}).click();
+ const receipt:unknown[]=[];
+ for(const shape of ['竖幅 9:16','横幅 16:9']){
+  await d.getByRole('button',{name:shape}).click();
+  await d.getByRole('button',{name:'加入当前位置地图'}).click();
+  await expect(d.getByText('真实地图已加载',{exact:true})).toBeVisible();
+  await canvas.scrollIntoViewIfNeeded();
+  for(const mode of ['擦拭对比','双镜序列']){
+   await d.getByRole('button',{name:mode}).click();
+   const track=d.getByRole('slider',{name:mode==='擦拭对比'?'擦拭两次时刻':'序列进度'});
+   for(const position of ['25','50','75']){
+   await track.fill(position);
+   const dl=page.waitForEvent('download');await out.click();const png=await readFile((await(await dl).path())!);
+   const measured=await canvas.evaluate(async(node,encoded)=>{
+    const el=node as HTMLCanvasElement;
+    const context=el.getContext('2d')!;
+    const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
+    const copy=document.createElement('canvas');copy.width=img.width;copy.height=img.height;const ctx=copy.getContext('2d')!;ctx.drawImage(img,0,0);
+    const a=ctx.getImageData(0,0,img.width,img.height).data,b=context.getImageData(0,0,img.width,img.height).data;
+    let differences=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])differences++;
+    const calls=(window as unknown as {momentPaint:{get:()=>{text:string;x:number;y:number;font:string;fill:string;width:number}[]}}).momentPaint.get().filter(c=>c.font.startsWith('600 '));
+    const cssWidth=el.getBoundingClientRect().width;
+    return {w:img.width,h:img.height,cssWidth,differences,calls,cssFont:Number(/(\d+)px/.exec(calls[0]?.font??'')?.[1])*cssWidth/el.width,
+     footer:Array.from(context.getImageData(2,el.height-2,1,1).data)};
+   },png.toString('base64'));
+   expect([measured.w,measured.h]).toEqual(shape.startsWith('竖')?[1080,1920]:[1920,1080]);
+   expect(measured.differences).toBe(0);
+   expect(measured.footer).toEqual([21,34,39,255]);
+   expect(measured.cssFont).toBeGreaterThanOrEqual(12);
+   const joined=measured.calls.map(c=>c.text).join('').replace(/\s/g,'');
+   for(const value of ['地图参考','OpenFreeMap','© OpenMapTiles','© OpenStreetMap contributors','openfreemap.org','openmaptiles.org','www.openstreetmap.org/copyright'])expect(joined).toContain(value.replace(/\s/g,''));
+   for(const call of measured.calls){expect(call.x+call.width).toBeLessThanOrEqual(measured.w-31);expect(call.fill).toBe('#ffffff');expect(call.y).toBeLessThan(measured.h);}
+   const name=(shape.startsWith('竖')?'portrait':'landscape')+'-'+(mode==='擦拭对比'?'wipe':'sequence')+'-'+position;
+   receipt.push({name,...measured});
+   if(position==='50'){
+    await writeFile(info.outputPath(name+'-decoded.png'),png);
+    await canvas.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath(name+'-app.png')});
+    const decoded=await page.context().newPage();
+    await decoded.setViewportSize({width:390,height:844});
+    await decoded.setContent('<body style="margin:0;background:#eee;display:flex;justify-content:center;align-items:flex-start"><img style="width:'+measured.cssWidth+'px;height:auto" src="data:image/png;base64,'+png.toString('base64')+'"></body>');
+    await decoded.locator('img').evaluate(async(img)=>await (img as HTMLImageElement).decode());
+    await decoded.screenshot({path:info.outputPath(name+'-decoded-mobile.png')});
+    await decoded.close();
+   }
+   }
+   if(mode==='双镜序列'){
+    for(const endpoint of ['0','100']){
+     await track.fill(endpoint);
+     await expect.poll(()=>canvas.evaluate(node=>Array.from((node as HTMLCanvasElement).getContext('2d')!.getImageData(2,(node as HTMLCanvasElement).height-2,1,1).data))).not.toEqual([21,34,39,255]);
+     expect(await page.evaluate(()=>JSON.stringify((window as unknown as {momentPaint:{get:()=>unknown}}).momentPaint.get()))).not.toContain('OpenStreetMap');
+    }
+    await track.fill('50');
+   }
+  }
+  // Same artwork with a removed map must not print any map source credit or
+  // leave the attribution footer's background behind.
+  await d.getByRole('button',{name:'移除地图'}).click();
+  await expect(d.getByText('真实地图已加载',{exact:true})).toHaveCount(0);
+  await expect.poll(()=>canvas.evaluate(node=>Array.from((node as HTMLCanvasElement).getContext('2d')!.getImageData(2,(node as HTMLCanvasElement).height-2,1,1).data))).not.toEqual([21,34,39,255]);
+  expect(await page.evaluate(()=>JSON.stringify((window as unknown as {momentPaint:{get:()=>unknown}}).momentPaint.get()))).not.toContain('OpenStreetMap');
+ }
+ await writeFile(info.outputPath('attribution-measurements.json'),JSON.stringify(receipt,null,2));
 });

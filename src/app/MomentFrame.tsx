@@ -45,12 +45,14 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
   const [saved]=useState(()=>restore(key)),[options,setOptions]=useState(saved.options);
   const [inputs,setInputs]=useState<[InputPhoto,InputPhoto]>([{id:saved.ids[0]},{id:saved.ids[1]}]);
   const [editing,setEditing]=useState('a'),[error,setError]=useState(''),[mapError,setMapError]=useState(''),[loadingMap,setLoadingMap]=useState(false),[exporting,setExporting]=useState(false);
-  const [map,setMap]=useState<HTMLCanvasElement>(),[automaticLocation,setAutomaticLocation]=useState('');
+  const [map,setMap]=useState<{canvas:HTMLCanvasElement;credits:string[]}>(),[automaticLocation,setAutomaticLocation]=useState('');
   const canvas=useRef<HTMLCanvasElement>(null),mapJob=useRef<AbortController|null>(null),drag=useRef<number|null>(null);
   const first=photos.find(p=>p.id===inputs[0].id),second=photos.find(p=>p.id===inputs[1].id);
   const earlier=useMomentImage(inputs[0],services.storage,first?.assetId,setError),later=useMomentImage(inputs[1],services.storage,second?.assetId,setError);
   const ready=!!earlier&&!!later, showMap=options.includeMap&&!!map;
   const sequence=options.mode==='sequence',l=momentLayout(options.shape,showMap);
+  const [contentHeight,setContentHeight]=useState(l.h);
+  const dragLayout=momentLayout(options.shape,showMap,Math.min(l.h,contentHeight));
   const [playing,setPlaying]=useState(false);
   const [confirmedMap,setConfirmedMap]=useState(false);
   const frame=useRef(0),resumeAt=useRef(0);
@@ -80,7 +82,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
   useEffect(()=>{
     if(!canvas.current)return;
     const element=canvas.current;
-    const repaint=()=>paintMomentCard(element,artwork,[earlier,later],showMap?map:undefined);
+    const repaint=()=>{const rendered=paintMomentCard(element,artwork,[earlier,later],showMap?map?.canvas:undefined,map?.credits);setContentHeight(rendered.contentHeight);};
     let cancelled=false;
     repaint();
     void document.fonts?.ready.then(()=>{if(!cancelled)repaint();});
@@ -113,7 +115,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
         if(ctl.signal.aborted||mapJob.current!==ctl)return;
         const still=document.createElement('canvas');still.width=frame.canvas.width;still.height=frame.canvas.height;
         const ctx=still.getContext('2d');if(!ctx)throw new Error('无法保留地图画面。');
-        ctx.drawImage(frame.canvas,0,0);setMap(still);
+        ctx.drawImage(frame.canvas,0,0);setMap({canvas:still,credits:[...frame.receipt.printAttribution]});
         setConfirmedMap(!!confirmed);setAutomaticLocation(confirmed?.name??'');
         setOptions(o=>o.shape===shape?{...o,includeMap:true}:o);
       }finally{frame.dispose();}
@@ -125,7 +127,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
     try{
       await document.fonts?.ready;
       const output=canvas.current;if(!output)throw new Error('画面还没准备好，请重试。');
-      paintMomentCard(output,artwork,[earlier,later],showMap?map:undefined);
+      paintMomentCard(output,artwork,[earlier,later],showMap?map?.canvas:undefined,map?.credits);
       const blob=await new Promise<Blob>((resolve,reject)=>output.toBlob(b=>b?resolve(b):reject(new Error('PNG 生成失败，请重试。')),'image/png'));
       saveBlob(blob,(options.title.trim()||'同址双时刻')+'.png');
     }catch(e){setError(e instanceof Error?e.message:'PNG 生成失败。');}
@@ -140,7 +142,7 @@ export function MomentFrame({onClose}:{onClose:()=>void}){
       </fieldset>
       <div className={`moment-paper ${options.shape}`} style={{aspectRatio:l.w+'/'+l.h}}>
         <canvas ref={canvas} width={l.w} height={l.h} aria-label="同址双时刻相框预览"/>
-        {ready&&!sequence&&!locked&&<div className="moment-drag" style={{left:100*l.photo.x/l.w+'%',top:100*l.photo.y/l.h+'%',width:100*l.photo.w/l.w+'%',height:100*l.photo.h/l.h+'%'}}
+        {ready&&!sequence&&!locked&&<div className="moment-drag" style={{left:100*dragLayout.photo.x/l.w+'%',top:100*dragLayout.photo.y/l.h+'%',width:100*dragLayout.photo.w/l.w+'%',height:100*dragLayout.photo.h/l.h+'%'}}
           aria-hidden="true" onPointerDown={e=>{if(drag.current!==null||e.button!==0)return;drag.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);reveal(e);}}
           onPointerMove={e=>{if(drag.current===e.pointerId)reveal(e);}} onLostPointerCapture={()=>{drag.current=null;}}>{options.reveal>0&&options.reveal<100&&<span className="moment-grip" style={{left:options.reveal+'%'}}/>}</div>}
       </div>
