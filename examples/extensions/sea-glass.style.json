@@ -6,6 +6,6 @@
   "name": "海玻璃 · Sea glass",
   "capabilities": ["palette", "map-semantic-colors"],
   "permissions": [],
-  "licenses": [{ "name": "Travel Studio original palette", "license": "MIT" }],
+  "licenses": [{ "name": "Travel Studio original palette", "license": "LicenseRef-MITNC-1.0", "url": "https://github.com/blackkcold/Travel-Studio/blob/main/LICENSE" }],
   "recipe": { "palette": { "paper": "#f2f5ed", "ink": "#234842", "water": "#a7d2cc", "land": "#e3e9d8", "road": "#fff9e8", "accent": "#dc815d" } }
 }

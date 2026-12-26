@@ -1,6 +1,6 @@
 # Travel Studio
 
-[![Quality](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml/badge.svg)](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml) [![Release](https://img.shields.io/github/v/release/blackkcold/Travel-Studio)](https://github.com/blackkcold/Travel-Studio/releases/latest) [![Pages](https://github.com/blackkcold/Travel-Studio/actions/workflows/pages.yml/badge.svg)](https://blackkcold.github.io/Travel-Studio/) [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Quality](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml/badge.svg)](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml) [![Release](https://img.shields.io/github/v/release/blackkcold/Travel-Studio)](https://github.com/blackkcold/Travel-Studio/releases/latest) [![Pages](https://github.com/blackkcold/Travel-Studio/actions/workflows/pages.yml/badge.svg)](https://blackkcold.github.io/Travel-Studio/) [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue.svg)](LICENSE)
 
 **把旅行照片做成立体相册、地图相纸和可编辑的行程作品。** 在浏览器里导入照片，拖动视角，看看近处的木屋和远处的山如何错开。没有 GPS 也能开始。
 
@@ -87,4 +87,6 @@ npm run test:studio
 
 [空间建模](docs/DEPTH_MODEL.md) · [几何与补全](docs/geometry15.md) · [30 组精度对照](docs/compute15.md) · [架构](docs/ARCHITECTURE.md) · [项目格式](docs/FORMAT.md) · [扩展](examples/extensions) · [验收范围](docs/ACCEPTANCE.md) · [更新记录](CHANGELOG.md)
 
-[MIT](LICENSE) · [第三方许可](docs/THIRD_PARTY_NOTICES.md) · [地图与服务来源](docs/PROVIDERS.md) · [深度模型许可](public/models/NOTICE.txt)
+本仓库原创项目内容采用 [MITNC-1.0](LICENSE)（`LicenseRef-MITNC-1.0`），属于源码可用（source-available），并非 OSI 认可的开源许可。历史版本保留其原有许可；第三方组件和独立授权材料继续适用其原许可。
+
+[项目许可](LICENSE) · [第三方许可](docs/THIRD_PARTY_NOTICES.md) · [地图与服务来源](docs/PROVIDERS.md) · [深度模型许可](public/models/NOTICE.txt)

@@ -6,7 +6,7 @@
   "name": "横幅旅行手记 · Wide journal",
   "capabilities": ["map-slot", "photo-slots", "text", "attribution"],
   "permissions": [],
-  "licenses": [{ "name": "Travel Studio original layout", "license": "MIT" }],
+  "licenses": [{ "name": "Travel Studio original layout", "license": "LicenseRef-MITNC-1.0", "url": "https://github.com/blackkcold/Travel-Studio/blob/main/LICENSE" }],
   "recipe": {
     "aspectRatio": 1.8,
     "slots": [
