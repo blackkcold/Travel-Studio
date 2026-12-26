@@ -1,6 +1,6 @@
 # Travel Studio
 
-[![Quality](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml/badge.svg)](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml) [![Release](https://img.shields.io/github/v/release/blackkcold/Travel-Studio)](https://github.com/blackkcold/Travel-Studio/releases/latest) [![Pages](https://github.com/blackkcold/Travel-Studio/actions/workflows/pages.yml/badge.svg)](https://blackkcold.github.io/Travel-Studio/) [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Quality](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml/badge.svg)](https://github.com/blackkcold/Travel-Studio/actions/workflows/quality.yml) [![Release](https://img.shields.io/github/v/release/blackkcold/Travel-Studio)](https://github.com/blackkcold/Travel-Studio/releases/latest) [![Pages](https://github.com/blackkcold/Travel-Studio/actions/workflows/pages.yml/badge.svg)](https://blackkcold.github.io/Travel-Studio/) [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue.svg)](LICENSE)
 
 **Turn travel photos into spatial albums, map prints and editable trip layouts.** Import a photo and drag to see the foreground shift against the mountains. No GPS required.
 
@@ -77,4 +77,6 @@ npm run test:studio
 
 [Depth](docs/DEPTH_MODEL.md) · [Architecture](docs/ARCHITECTURE.md) · [Project format](docs/FORMAT.md) · [Extensions](examples/extensions) · [Acceptance](docs/ACCEPTANCE.md) · [Changelog](CHANGELOG.md)
 
-[MIT](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Map services](docs/PROVIDERS.md) · [Depth model](public/models/NOTICE.txt)
+The repository's original project material is available under [MITNC-1.0](LICENSE) (`LicenseRef-MITNC-1.0`), a source-available license, not OSI-approved open source. Earlier releases retain their original licenses; third-party components and independently licensed material retain their own terms.
+
+[Project license](LICENSE) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Map services](docs/PROVIDERS.md) · [Depth model](public/models/NOTICE.txt)

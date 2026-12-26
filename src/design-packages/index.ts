@@ -274,7 +274,7 @@ export function getDesignManifest(kind: 'style' | 'template', id: string, versio
     const template = definition as TemplateDefinition;
     recipe = { english: template.english, description: template.description, ratio: [...template.ratio], aspectRatio: template.ratio[0] / template.ratio[1], shape: template.shape, family: template.family, variant: template.variant, layoutEngine: 'builtin-v1', layoutId: template.layoutId ?? template.id };
   }
-  return { id: definition.id, version: definition.version, sdkRange: '1.x', kind, name: definition.name, capabilities: kind === 'style' ? ['palette', 'map-semantic-colors', 'local-texture'] : ['map-slot', 'photo-slots', 'text', 'attribution', 'builtin-v1-layout'], permissions: [], licenses: [{ name: 'Travel Studio original design', license: 'MIT' }], recipe };
+  return { id: definition.id, version: definition.version, sdkRange: '1.x', kind, name: definition.name, capabilities: kind === 'style' ? ['palette', 'map-semantic-colors', 'local-texture'] : ['map-slot', 'photo-slots', 'text', 'attribution', 'builtin-v1-layout'], permissions: [], licenses: [{ name: 'Travel Studio original design', license: 'LicenseRef-MITNC-1.0', url: 'https://github.com/blackkcold/Travel-Studio/blob/main/LICENSE' }], recipe };
 }
 export function recommendTemplate(photos: number, visits: number, places: number) {
   if (photos === 1 && places <= 1) return 'ticket-photo';
