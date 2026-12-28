@@ -6,6 +6,12 @@
 
 [Open in browser](https://blackkcold.github.io/Travel-Studio/) · [Download](https://github.com/blackkcold/Travel-Studio/releases/latest) · [Guide in Chinese](docs/USER_GUIDE.md) · [简体中文](README.md)
 
+## What you can make
+
+- A single-photo 3D album you can orbit locally in a browser, with visible depth estimates and limits on inferred surfaces.
+- A travel photo map and artistic map print. GPS metadata is optional when you import a photo.
+- Image and short-video keepsakes, with a point-cloud export in supported workflows. Read the [user guide](docs/USER_GUIDE.md) and [single-photo reconstruction limits](docs/SINGLE_PHOTO.md) before choosing a workflow.
+
 ## 1.6.0 · 3D Studio
 
 Choose **导入照片** to start with one photo, or pick a style before importing. **体验示例** opens an isolated sample project. **设置** groups appearance, 3D options, privacy and extensions. Travel maps and prints have separate entrances. The interface uses bundled Noto Sans SC fonts.

@@ -6,6 +6,29 @@ import { APP_URL, GPS_PHOTOS, UNKNOWN_PHOTO, TITLE, observeNetwork, importFromWe
 
 test.use({ video: 'on' });
 
+test('page discovery remains readable without JavaScript and yields to the studio', async ({ page, browser }) => {
+  const response = await page.request.get(APP_URL);
+  expect(response.ok()).toBeTruthy();
+  const source = await response.text();
+  expect(source).toContain('https://blackkcold.github.io/Travel-Studio/');
+  expect(source).toContain('id="studio-intro"');
+
+  const noScript = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const fallback = await noScript.newPage();
+    await fallback.goto(APP_URL);
+    await expect(fallback.getByRole('heading', { level: 1 })).toContainText('Travel Studio');
+    await expect(fallback.getByRole('link', { name: 'English guide' })).toBeVisible();
+    await expect(fallback.locator('#studio-intro')).toContainText('属于推断');
+  } finally {
+    await noScript.close();
+  }
+
+  await page.goto(APP_URL);
+  await expect(page.getByRole('button', { name: '导入照片' })).toBeVisible();
+  await expect(page.locator('#studio-intro')).toHaveCount(0);
+});
+
 test('real UI: A–B–A → frozen artwork → actual exports → complete and lean recovery', async ({ page, browser }, testInfo) => {
   test.setTimeout(900_000);
   const network = observeNetwork(page);

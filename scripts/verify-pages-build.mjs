@@ -6,6 +6,12 @@ const html = readFileSync(resolve(output, 'index.html'), 'utf8');
 if (!html.includes('Travel Studio') || html.includes('/src/main.tsx')) {
   throw new Error('The static entry point is missing or not compiled.');
 }
+if (!html.includes('id="studio-intro"') || !html.includes('https://blackkcold.github.io/Travel-Studio/')) {
+  throw new Error('Discovery introduction or canonical URL is missing from the compiled entry point.');
+}
+if (!existsSync(resolve(output, 'sitemap.xml'))) {
+  throw new Error('The public sitemap is missing from the compiled Pages output.');
+}
 const refs = [...html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/g)].map(match => match[1]);
 let builtJS = 0;
 for (const ref of refs) {
