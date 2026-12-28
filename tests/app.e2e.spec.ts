@@ -13,13 +13,14 @@ test('page discovery remains readable without JavaScript and yields to the studi
   expect(source).toContain('https://blackkcold.github.io/Travel-Studio/');
   expect(source).toContain('id="studio-intro"');
 
-  const noScript = await browser.newContext({ javaScriptEnabled: false });
+  const noScript = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   try {
     const fallback = await noScript.newPage();
     await fallback.goto(APP_URL);
     await expect(fallback.getByRole('heading', { level: 1 })).toContainText('Travel Studio');
     await expect(fallback.getByRole('link', { name: 'English guide' })).toBeVisible();
     await expect(fallback.locator('#studio-intro')).toContainText('属于推断');
+    expect(await fallback.locator('#studio-intro').evaluate(node => getComputedStyle(node).overflowY)).toBe('auto');
   } finally {
     await noScript.close();
   }
