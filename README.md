@@ -6,6 +6,12 @@
 
 [直接体验](https://blackkcold.github.io/Travel-Studio/) · [下载桌面运行包](https://github.com/blackkcold/Travel-Studio/releases/latest) · [使用说明](docs/USER_GUIDE.md) · [English](README.en.md)
 
+## 适合哪些旅行创作场景
+
+- 从一张普通旅拍照片开始制作可环绕的立体相册，查看深度估算和遮挡补全的边界。
+- 制作旅行足迹地图与艺术相纸；没有 GPS 的照片也可以先导入，再补充旅行信息。
+- 将作品导出为图片、短视频或适用的点云文件；电脑或手机浏览器在本机处理照片。具体格式和硬件要求见 [使用说明](docs/USER_GUIDE.md) 与 [单图重建](docs/SINGLE_PHOTO.md)。
+
 ## 1.6.0 · 3D 创作首页
 
 首页选择「导入照片」即可建模，不需要地点。先点一张造型预览再导入，照片会用选中的造型打开。也可以用「体验示例」试转雪山木屋，示例不会写入自己的旅行项目。
