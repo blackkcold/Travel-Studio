@@ -200,7 +200,7 @@ export function App(){
   const pending=project.library.photos.filter(p=>!p.placeId).length;
   return <WorkspaceShell mode={workspace.mode} effects={workspace.reducedEffects}>
     <div className="workspace-dropzone" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();setDragOver(true);}}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragOver(false);}} onDrop={e=>{e.preventDefault();setDragOver(false);if(e.dataTransfer.files.length&&!modal&&!loadingSample)void importFiles(e.dataTransfer.files,home?chosen.current??'space':undefined);}}>
-      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple hidden onChange={e=>{
+      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden onChange={e=>{
         const target=dropTarget.current;dropTarget.current=undefined;
         if(e.target.files?.length)void importFiles(Array.from(e.target.files),target);
         e.target.value='';
@@ -229,9 +229,9 @@ export function App(){
       </>}
       {loadingSample&&<div className="global-task"><TaskFeedback stage="打开雪山木屋示例" onCancel={stopSample}/></div>}
       {phase&&<div className="global-task"><TaskFeedback stage={phase} onCancel={()=>importHandle.current?.cancel()}/></div>}
-      {(notice||ui.saveError)&&<div className="toast" role="status">{ui.saveError??notice}<IconButton label="关闭提示" onClick={()=>setNotice('')}><X size={15}/></IconButton></div>}
+      {modal!=='color-specimen'&&(notice||ui.saveError)&&<div className="toast" role="status">{ui.saveError??notice}<IconButton label="关闭提示" onClick={()=>setNotice('')}><X size={15}/></IconButton></div>}
       {!home&&(conflict||draft.messages.length>0)&&<Surface className="conflict-panel"><h3>当前排版无法同时满足这些要求</h3><p>{(conflict?.messages??draft.messages).join(' ')}</p><small>上一版有效作品已保留。</small><div>{conflict&&<><Button onClick={()=>setConflict(undefined)}>取消更改</Button><Button variant="primary" onClick={()=>{const next=clone(conflict.art);for(const n of next.nodes)n.constraint={position:'auto',size:'auto',crop:n.constraint.crop};next.layout.mode='auto';const proposed=solveLayout(next);if(proposed.conflicts.length){showNotice(proposed.conflicts.map(c=>c.message).join(' '));return;}putArt(applyLayoutProposal(next,proposed),'释放布局锁定并应用');setConflict(undefined);}}>释放位置与尺寸锁定后应用</Button></>}</div></Surface>}
-      {isDragOver&&<div className="drop-overlay"><ImagePlus size={44}/><h2>把旅途放进来</h2><p>松开导入照片 · 原图仅保存在本机</p></div>}
+      {isDragOver&&<div className="drop-overlay"><ImagePlus size={44}/><h2>把旅途放进来</h2><p>松开导入 JPEG / PNG / WebP · 原图仅保存在本机</p></div>}
     </div>
     {photoGroup&&<PhotoGroupDialog photoIds={photoGroup} selectedPhotoIds={liveJourney.selectedPhotoIds} onToggle={(id,checked)=>changeRecipe(toggleSelection(recipe,{kind:'photo',id},checked))} onLocate={id=>{setPhotoGroup(undefined);locatePhoto(id);}} onClose={()=>setPhotoGroup(undefined)}/>}
     {place&&<PlaceDetail photoId={place.photoId} initial={place.initial} title={place.photoId?'为照片确认地点':place.visitId?'编辑到访与时间':'添加一站'} onClose={()=>setPlace(undefined)} onConfirm={confirmPlace}/>}
@@ -258,7 +258,7 @@ export function App(){
       if(isSmall())setLeftOpen(false);
       ui.setWorkspace({mode:'atlas',...(center?{atlasCamera:{...workspace.atlasCamera,center,zoom:Math.max(workspace.atlasCamera.zoom,13)}}:{})});
     }}/></Suspense></ServicesContext.Provider>}
-    {modal==='color-specimen'&&<Suspense fallback={<Modal title="色彩标本" onClose={()=>setModal(undefined)}><p role="status">正在打开编辑器…</p></Modal>}><ColorSpecimen onClose={()=>setModal(undefined)} onImport={()=>{dropTarget.current=undefined;fileInput.current?.click();}}/></Suspense>}
+    {modal==='color-specimen'&&<Suspense fallback={<Modal title="色彩标本" onClose={()=>setModal(undefined)}><p role="status">正在打开编辑器…</p></Modal>}><ColorSpecimen importNotice={ui.saveError??notice} onClose={()=>setModal(undefined)} onImport={()=>{dropTarget.current=undefined;fileInput.current?.click();}}/></Suspense>}
     {modal==='photo-print'&&<Suspense fallback={<Modal title="地图相纸" onClose={()=>setModal(undefined)}><p role="status">正在打开相纸编辑器…</p></Modal>}><PhotoPrint onClose={()=>setModal(undefined)} onImport={()=>{dropTarget.current=undefined;fileInput.current?.click();}}/></Suspense>}
     {frameCamera&&art&&<Modal title="调整作品地图取景" wide onClose={()=>setFrameCamera(undefined)}><MapFrameEditor art={art} camera={frameCamera} onCamera={setFrameCamera} library={project.library}/><div className="two-columns"><Field label="地形夸张倍率"><input type="number" min=".5" max="3" step=".1" value={frameCamera.exaggeration} onChange={e=>setFrameCamera({...frameCamera,exaggeration:Number(e.target.value)})}/></Field><Field label="地形来源"><select value={frameCamera.terrainProvider} onChange={e=>setFrameCamera({...frameCamera,terrainProvider:e.target.value as CameraSpec['terrainProvider']})}><option value="mapterhorn">Mapterhorn · Terrarium</option><option value="aws">AWS Terrain · Terrarium</option></select></Field></div><p className="help-text">在地图上拖动、缩放；按住右键旋转。完成时仅保存这件作品的取景，旅行地图视角保持独立。</p><div className="modal-actions"><Button onClick={()=>setFrameCamera(undefined)}>取消取景</Button><Button variant="primary" onClick={()=>{updateArt('保存作品地图取景',a=>{a.canonicalCamera=clone(frameCamera);},false);setFrameCamera(undefined);}}>应用取景</Button></div></Modal>}
   </WorkspaceShell>;

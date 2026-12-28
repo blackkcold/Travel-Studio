@@ -103,7 +103,7 @@ export function StudioHome(p:HomeProps){
             <button className="studio-secondary" disabled={p.busy} onClick={p.onDemo}><Play/>体验示例</button>
           </div>
           {p.photos>0?<button className="studio-return" aria-label="空间相册" onClick={p.onContinue}><Images/>继续创作 · 空间相册 · {p.photos} 张<ArrowUpRight/></button>:
-          <small><ShieldCheck/>照片在本机处理 <i/> 首次建模约需 27 MB 模型</small>}
+          <small><ShieldCheck/>JPEG / PNG / WebP · 本机处理 <i/> 首次建模约需 27 MB 模型</small>}
         </div>
         <div ref={stage} className="studio-stage" role="region" aria-label="造型轮播" aria-roledescription="轮播"
           onPointerDown={e=>{if(e.button!==0||(e.target as Element).closest('button'))return;swipe.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}}

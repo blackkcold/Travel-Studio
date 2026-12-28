@@ -14,7 +14,7 @@ function recover(key:string):SpecimenOptions|undefined{
     return value as SpecimenOptions;
   }catch{return;}
 }
-export function ColorSpecimen({onClose,onImport}:{onClose:()=>void;onImport:()=>void}){
+export function ColorSpecimen({onClose,onImport,importNotice}:{onClose:()=>void;onImport:()=>void;importNotice?:string}){
   const project=useProject(),{storage}=useServices(),photos=project.library.photos;
   const [photoId,setPhotoId]=useState(photos.at(-1)?.id??'');
   const [asset,setAsset]=useState<{id:string;bitmap:ImageBitmap;pixels:PixelImage;auto:Swatch[];options:SpecimenOptions}>();
@@ -87,8 +87,9 @@ export function ColorSpecimen({onClose,onImport}:{onClose:()=>void;onImport:()=>
   };
   return <Modal title="色彩标本" wide onClose={onClose}>
     <div className="specimen-shell">
-      <div className="specimen-intro"><Palette size={22}/><div><strong>把旅途的颜色留下来。</strong><p>从照片提取最多五种真实色彩，选择色块后点按画面即可重新取色。不会推测地点或上传照片。</p></div></div>
+      <div className="specimen-intro"><Palette size={22}/><div><strong>把旅途的颜色留下来。</strong><p>从照片提取最多五种真实色彩，选择色块后点按画面即可重新取色。不会推测地点或上传照片。支持静态 JPEG、PNG、WebP。</p></div></div>
       <div className="specimen-picker"><Field label="照片"><select aria-label="标本照片" value={photoId} disabled={busy||!photos.length} onChange={e=>setPhotoId(e.target.value)}>{!photos.length&&<option value="">尚无照片</option>}{photos.map(p=><option value={p.id} key={p.id}>{p.name||p.id}</option>)}</select></Field><Button onClick={importPhoto} icon={<ImagePlus size={16}/>} disabled={busy}>导入照片</Button></div>
+      {importNotice&&<p role="status" className="notice specimen-import-notice">{importNotice}</p>}
       {error&&<p role="alert" className="specimen-error">{error}</p>}
       {!ready?<div className="specimen-empty"><Palette size={38}/><strong>{busy?'正在本机读取照片…':'先选择一张照片'}</strong><p>原片不会发生变化。有无定位都可以创作。</p></div>:<div className="specimen-workbench">
         <section className="specimen-preview"><div className="specimen-canvas-wrap"><canvas aria-label="色彩标本预览" ref={canvas} role="img" onClick={e=>{

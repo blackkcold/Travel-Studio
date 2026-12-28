@@ -331,7 +331,7 @@ export default function SpatialGallery({onClose,onImport,phase,notice,onMap,init
   return <dialog ref={dialog} className="sg" aria-label="空间相册" onKeyDown={keyboard}
     onCancel={e=>{e.preventDefault();if(saving)abort.current?.abort();else if(!busy){if(panel)dismiss();else close();}}}
     onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();e.stopPropagation();void add(Array.from(e.dataTransfer.files));}}>
-    <input type="file" ref={picker} multiple hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic,.heif" data-testid="spatial-input"
+    <input type="file" ref={picker} multiple hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-testid="spatial-input"
       onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value='';}}/>
     <input type="file" ref={pack} hidden accept=".tsmv" aria-label="选择多帧采集包"
       onChange={e=>{const file=e.target.files?.[0];if(file)void capture.load(file);e.target.value='';}}/>
