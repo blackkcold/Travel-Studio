@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [app, map, photo, visual, visits, spatial]
+        suite: [app, map, photo, visual, visits, spatial, color-specimen]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
