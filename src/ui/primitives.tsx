@@ -23,6 +23,22 @@ export function TaskFeedback({stage,error,onCancel}:{stage?:string;error?:string
 export function Modal({title,children,onClose,wide=false}:{title:string;children:ReactNode;onClose:()=>void;wide?:boolean}){
   const ref=useRef<HTMLDivElement>(null),previous=useRef<Element|null>(null),closeRef=useRef(onClose);
   useLayoutEffect(()=>{closeRef.current=onClose;},[onClose]);
-  useEffect(()=>{previous.current=document.activeElement;const root=ref.current;root?.focus();const fn=(e:KeyboardEvent)=>{if(e.key==='Escape')closeRef.current();if(e.key==='Tab'&&root){const all=Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea, a[href], [tabindex="0"]')).filter(n=>n.offsetParent!==null);const first=all[0],last=all[all.length-1];if(e.shiftKey&&document.activeElement===first){last?.focus();e.preventDefault();}else if(!e.shiftKey&&document.activeElement===last){first?.focus();e.preventDefault();}}};document.addEventListener('keydown',fn);return()=>{document.removeEventListener('keydown',fn);(previous.current as HTMLElement)?.focus?.();};},[]);
+  useEffect(()=>{
+    previous.current=document.activeElement;const root=ref.current;root?.focus();
+    const fn=(e:KeyboardEvent)=>{
+      if(!root||Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).at(-1)!==root)return;
+      if(e.key==='Escape'){e.preventDefault();closeRef.current();return;}
+      if(e.key!=='Tab')return;
+      const all=Array.from(root.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [contenteditable=true], [tabindex]'))
+        .filter(n=>n.tabIndex>=0&&!n.matches(':disabled, input[type=hidden]')&&!n.closest('[inert], [hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden');
+      const first=all[0],last=all[all.length-1],active=document.activeElement;
+      if(!first){root.focus();e.preventDefault();return;}
+      if(!all.includes(active as HTMLElement)||(e.shiftKey?active===first:active===last)){
+        (e.shiftKey?last:first)?.focus();e.preventDefault();
+      }
+    };
+    document.addEventListener('keydown',fn);
+    return()=>{document.removeEventListener('keydown',fn);const old=previous.current as HTMLElement|null;if(old?.isConnected)old.focus?.();};
+  },[]);
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={`modal ${wide?'wide':''}`}><div className="modal-header"><div><span className="eyebrow">TRAVEL STUDIO</span><h2>{title}</h2></div><IconButton label="关闭" onClick={onClose}><X size={20}/></IconButton></div>{children}</div></div>;
 }
