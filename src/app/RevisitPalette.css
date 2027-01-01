@@ -1,0 +1,23 @@
+.revisit-entry{width:100%;margin-top:12px;text-align:left;justify-content:flex-start;gap:8px;min-height:44px;border-color:var(--line)}
+.revisit-entry small{margin-left:auto;color:var(--muted);font-size:11px}
+.revisit-layout{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,.9fr);gap:24px;align-items:start}
+.revisit-preview{background:#0c121d;padding:12px;min-height:160px;border:1px solid var(--line);border-radius:9px;display:grid;justify-items:center;gap:10px}
+.revisit-preview canvas{display:block;width:100%;max-height:64dvh;height:auto;object-fit:contain}
+.revisit-preview canvas[hidden]{display:none}
+.revisit-preview small,.revisit-settings small{font-size:11px;color:var(--muted);line-height:1.65}
+.revisit-settings{min-width:0;display:grid;gap:11px}
+.revisit-settings .field{margin-block:0}
+.revisit-settings select{min-width:0;width:100%;text-overflow:ellipsis}
+.revisit-controls-row{padding:12px 0;display:grid;gap:8px;border-top:1px solid var(--line)}
+.revisit-controls-row>strong{color:var(--accent);font-weight:500;font-size:13px}
+.revisit-swatches{display:grid;gap:4px}
+.revisit-swatches>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.revisit-swatches label{display:grid;gap:4px;min-width:0;text-align:center;cursor:pointer}
+.revisit-swatches input{width:100%;min-width:0;height:44px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
+.revisit-swatches input::-webkit-color-swatch-wrapper{padding:2px}
+.revisit-swatches input::-webkit-color-swatch{border:0;border-radius:2px}
+.revisit-swatches span{font-size:10px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.revisit-empty{display:grid;gap:12px;padding:12px 0}.revisit-empty button{justify-self:start}
+@media(max-width:760px){.revisit-layout{grid-template-columns:1fr;gap:16px}.revisit-preview canvas{max-height:none}.revisit-settings .button{min-height:44px}}
+
+.revisit-export-bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;margin-top:16px;background:var(--panel);border-top:1px solid var(--line)}.revisit-export-bar small{color:var(--muted);font-size:12px}.revisit-export-bar .button{min-height:44px;flex:none}
