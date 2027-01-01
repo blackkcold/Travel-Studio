@@ -1,4 +1,5 @@
-import type { PhotoRecord, ProjectDocument, VisitRecord } from '../domain';
+import type { PhotoRecord, ProjectDocument, VisitRecord, TimeEvidence } from '../domain';
+import {formatTimeEvidence,recordedDate} from '../journey';
 
 export interface RevisitGroup {
   placeId: string;
@@ -60,6 +61,12 @@ export function photoCredit(project:ProjectDocument, photo:PhotoRecord): string 
   if(!credit)return '';
   return [credit.label,credit.license,credit.url].filter(Boolean).join(' · ');
 }
+/** A/B are selected comparison slots, not asserted chronological order. */
+export function formatRevisitTime(time:TimeEvidence, other?:TimeEvidence):string {
+  if(time.precision!=='date'||!time.value)return formatTimeEvidence(time);
+  const sameDay=other&&recordedDate(time)===recordedDate(other);
+  return `${time.value} · 仅日期${sameDay?' · 当日先后未知':''}`;
+}
 export interface RevisitPrintRow {
   bitmap:ImageBitmap; colors:readonly string[]; timeLabel:string; credit:string;
 }
@@ -74,13 +81,29 @@ function fit(ctx:CanvasRenderingContext2D, value:string,x:number,y:number,width:
   }
   ctx.fillText(value,x,y);
 }
-function lines(ctx:CanvasRenderingContext2D,text:string,width:number):string[] {
-  const out:string[]=[];let current='';
-  for(const char of text) {
-    if(current&&ctx.measureText(current+char).width>width){out.push(current);current=char;}
-    else current+=char;
+/** Keep the intact attribution. Prefer whole label/URL boundaries and avoid single-character orphans. */
+export function wrapCredit(text:string,width:number,measure:(value:string)=>number):string[] {
+  if(measure(text)<=width)return [text];
+  const urlBoundary=text.lastIndexOf(' · https://')>=0?text.lastIndexOf(' · https://'):text.lastIndexOf(' · http://');
+  if(urlBoundary>=0){
+    const prefix=text.slice(0,urlBoundary),url=text.slice(urlBoundary+3);
+    if(measure(prefix)<=width&&measure(url)<=width)return [prefix,url];
   }
-  if(current)out.push(current);
+  const out:string[]=[];let pending=text;
+  while(measure(pending)>width){
+    const chars=Array.from(pending);
+    let cap=1;
+    while(cap<chars.length&&measure(chars.slice(0,cap+1).join(''))<=width)cap++;
+    const lower=Math.max(1,Math.floor(cap*0.55));
+    let split=cap;
+    for(let i=cap;i>=lower;i--){
+      if(/[\s·/\-?&=#]/u.test(chars[i-1])){split=i;break;}
+    }
+    // If no complete token fits and only a tiny tail would remain, balance the two lines.
+    if(chars.length-split<Math.max(4,Math.floor(cap*0.15)))split=Math.ceil(chars.length/2);
+    out.push(chars.slice(0,split).join(''));pending=chars.slice(split).join('');
+  }
+  if(pending)out.push(pending);
   return out;
 }
 /** Single source for preview and native export; photo subjects are never cropped. */
@@ -112,9 +135,9 @@ export function paintRevisit(canvas:HTMLCanvasElement, print:RevisitPrint, scale
   });
   const credit=print.rows.map((row,index)=>row.credit?`0${index+1} · ${row.credit}`:'').filter(Boolean);
   ctx.fillStyle='#53605e';ctx.font=`400 18px ${FONT}`;
-  const creditLines=credit.flatMap(row=>lines(ctx,row,1092));
+  const creditLines=credit.flatMap(row=>wrapCredit(row,1092,value=>ctx.measureText(value).width));
   // Never truncate required credit. Protect the last 103 pixels for its lines.
   if(creditLines.length>4)throw new Error('照片来源署名过长，当前版面无法完整显示。');
-  creditLines.forEach((line,i)=>{ctx.fillText(line,54,1492+i*21);});
-  ctx.fillStyle='#53605e';fit(ctx,'TRAVEL STUDIO · LOCAL PHOTO STUDY',54,1571,1092,16,500);
+  creditLines.forEach((line,i)=>{ctx.fillText(line,54,1492+i*20);});
+  ctx.fillStyle='#53605e';fit(ctx,'TRAVEL STUDIO · LOCAL PHOTO STUDY',54,1579,1092,16,500);
 }

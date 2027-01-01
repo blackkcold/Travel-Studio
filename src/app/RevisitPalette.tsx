@@ -1,10 +1,9 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {PhotoRecord,ProjectDocument} from '../domain';
-import {formatTimeEvidence} from '../journey';
 import {Button,Modal,Select,Switch} from '../ui';
 import {saveBlob,useServices} from './context';
-import {colorsFromBitmap,paintRevisit,photoCredit,revisitGroups,type RevisitPrint} from './revisit-palette';
+import {colorsFromBitmap,formatRevisitTime,paintRevisit,photoCredit,revisitGroups,type RevisitPrint} from './revisit-palette';
 import './RevisitPalette.css';
 
 type Loaded={id:string;bitmap:ImageBitmap;colors:string[];credit:string};
@@ -47,8 +46,8 @@ export function RevisitPalette({project,onClose}:{project:ProjectDocument;onClos
   const print=useMemo<RevisitPrint|undefined>(()=>{
     if(!group||!visitA||!visitB||!loadedA||!loadedB)return;
     return {placeName:group.name,showPlace,showTime,rows:[
-      {bitmap:loadedA.bitmap,colors:colors(loadedA),credit:loadedA.credit,timeLabel:formatTimeEvidence(visitA.visit.time)},
-      {bitmap:loadedB.bitmap,colors:colors(loadedB),credit:loadedB.credit,timeLabel:formatTimeEvidence(visitB.visit.time)},
+      {bitmap:loadedA.bitmap,colors:colors(loadedA),credit:loadedA.credit,timeLabel:formatRevisitTime(visitA.visit.time,visitB.visit.time)},
+      {bitmap:loadedB.bitmap,colors:colors(loadedB),credit:loadedB.credit,timeLabel:formatRevisitTime(visitB.visit.time,visitA.visit.time)},
     ]};
   },[group,visitA,visitB,loadedA,loadedB,overrides,showPlace,showTime]);
   useEffect(()=>{
@@ -65,7 +64,7 @@ export function RevisitPalette({project,onClose}:{project:ProjectDocument;onClos
   },[print]);
   const change=(loaded:Loaded,index:number,value:string)=>setOverrides(old=>({...old,[loaded.id]:(old[loaded.id]??loaded.colors).map((color,i)=>i===index?value:color)}));
   const reset=(loaded:Loaded)=>setOverrides(old=>{const next={...old};delete next[loaded.id];return next;});
-  const visitLabel=(entry:NonNullable<typeof visitA>)=>`${formatTimeEvidence(entry.visit.time)} · ${entry.photos.length} 张 · ${entry.photos[0].name}`;
+  const visitLabel=(entry:NonNullable<typeof visitA>)=>`${formatRevisitTime(entry.visit.time)} · ${entry.photos.length} 张 · ${entry.photos[0].name}`;
   const exportPNG=async()=>{
     if(!print||!ready||saving)return;
     setSaving(true);
@@ -92,13 +91,13 @@ export function RevisitPalette({project,onClose}:{project:ProjectDocument;onClos
         <small>原图完整保留 · 1800 × 2400 PNG · 仅在本机绘制</small>
       </section>
       <section className="revisit-settings">
-        <p>同一地点的两次到访，以独立照片与取色记录比较光线。可以单独调整色块，不修改原图、EXIF 或到访身份。</p>
+        <p>同一地点的两次到访，以独立照片与取色记录比较光线。A/B 为比较顺序，不代表时间先后。可以单独调整色块，不修改原图、EXIF 或到访身份。</p>
         <Select label="重游地点" value={group.placeId} onChange={id=>{setPlace(id);setA('');setB('');setP1('');setP2('');}} options={groups.map(g=>({value:g.placeId,label:g.name}))}/>
         {visitA&&photo1&&controls('到访 A',group.visits,visitA,id=>{setA(id);setP1('');},photo1,setP1,loadedA)}
         {visitB&&photo2&&controls('到访 B',group.visits.filter(v=>v.visit.id!==visitA?.visit.id),visitB,id=>{setB(id);setP2('');},photo2,setP2,loadedB)}
         <Switch label="显示地点名称" checked={showPlace} onChange={setShowPlace}/>
         <Switch label="显示到访时间" checked={showTime} onChange={setShowTime}/>
-        <small>关闭标签不会画出相应地点和时间；图片自身可能仍包含可辨认信息，必要来源署名不可隐藏。色谱调整仅保留在本次编辑。</small>
+        <small>关闭标签不会画出相应地点和时间；图片自身和必要来源署名可能仍透露地点和时间，署名不可隐藏。色谱调整仅保留在本次编辑。</small>
         {drawError&&ready&&<p role="alert">{drawError}</p>}
       </section>
     </div>}
